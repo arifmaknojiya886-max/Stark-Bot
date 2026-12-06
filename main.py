@@ -33,5 +33,12 @@ async def count(ctx):
     global stark_count
     stark_count += 1
     await ctx.send(f"STARK Count: {stark_count}")
-
+@bot.event
+async def on_message(message):
+    print(f"Message aaya: {message.content} from {message.author}")
+    if message.author == bot.user:
+        return
+    if message.content == "!ping":
+        await message.channel.send("PONG! STARK sun raha hai 🔥")
+    await bot.process_commands(message)
 bot.run(os.getenv("TOKEN"))
