@@ -36,7 +36,7 @@ async def count(ctx):
     global stark_count
     stark_count += 1
     await ctx.send(f"STARK Count: {stark_count}")
-    @bot.command()
+@bot.command()
 async def ask(ctx, *, question):
     await ctx.send("Thinking... 🤔")
     try:
