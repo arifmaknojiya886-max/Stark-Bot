@@ -1,6 +1,7 @@
 server:
   port: 2333
   address: 0.0.0.0
+
 lavalink:
   server:
     password: "STARK"
@@ -8,61 +9,66 @@ lavalink:
       youtube: true
       bandcamp: true
       soundcloud: true
+      twitch: true
+      vimeo: true
       http: true
       local: false
     filters:
       volume: true
+    bufferDurationMs: 400
     youtubePlaylistLoadLimit: 6
+    playerUpdateInterval: 5
     youtubeSearchEnabled: true
     soundcloudSearchEnabled: true
     gc-warnings: true
-    playerUpdateInterval: 5
-    youtubePlayerUpdateInterval: 5
   plugins:
     - dependency: "dev.lavalink.youtube:youtube-plugin:1.13.0"
+      repository: "https://maven.lavalink.dev/releases"
     - dependency: "com.github.topi314.lavasrc:lavasrc-plugin:4.5.2"
       repository: "https://maven.lavalink.dev/releases"
     - dependency: "com.github.topi314.lavasearch:lavasearch-plugin:1.1.0"
       repository: "https://maven.lavalink.dev/releases"
-plugins:
-  lavasrc:
-    providers:
-      - "ytsearch:\"%ISRC%\""
-      - "ytsearch:%QUERY%"
-    sources:
-      spotify: true
-      applemusic: true
-      deezer: true
-      yandexmusic: true
-      flowerytts: false
-      youtube: true
-    spotify:
-      preferAnonymousToken: false
-      clientId: "${SPOTIFY_CLIENT_ID}"
-      clientSecret: "${SPOTIFY_CLIENT_SECRET}"
-      countryCode: "IN"
-      playlistLoadLimit: 6
-      albumLoadLimit: 6
-    applemusic:
-      countryCode: "IN"
-      mediaApiToken: "anon"
-      playlistLoadLimit: 6
-      albumLoadLimit: 6
-    deezer:
-      masterDecryptionKey: "removed"
-  lavasearch:
-    sources:
-      - "spotify"
-      - "youtube"
-      - "youtubeMusic"
+
 metrics:
   prometheus:
     enabled: false
-logging:
-  file:
-    max-history: 30
-    max-size: 1GB
-  path: ./logs/
-  level:
-    root: INFO
-    lavalink: INFO
+
+sentry:
+  dsn: ""
+  environment: ""
+
+plugins:
+  lavasrc:
+    providers:
+      - 'ytsearch:"%ISRC%"'
+      - "ytsearch:%QUERY%"
+    sources:
+      - spotify
+      - applemusic
+      - deezer
+      - yandexmusic
+      - flowerytts
+      - youtube
+      - vkmusic
+    spotify:
+      clientId: "PASTE-APNA-CLIENT-ID"
+      clientSecret: "PASTE-APNA-CLIENT-SECRET"
+      countryCode: "IN"
+      playlistLoadLimit: 6
+      albumLoadLimit: 6
+      artistLoadLimit: 5
+    applemusic:
+      countryCode: "IN"
+      mediaAPIToken: ""
+    deezer:
+      masterDecryptionKey: ""
+    yandexmusic:
+      accessToken: ""
+    flowerytts:
+      voice: "helpful"
+    youtube:
+      playlistLoadLimit: 6
+      albumLoadLimit: 6
+      artistLoadLimit: 5
+    vkmusic:
+      userToken: ""
