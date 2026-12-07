@@ -40,7 +40,7 @@ async def count(ctx):
 async def ask(ctx, *, question):
     await ctx.send("Thinking... 🤔")
     try:
-        response = model.generate_content(question)
+        response = model.generate_content("Answer in short, under 800 characters, in Hinglish: " + question)
         await ctx.send(response.text[:1900])
     except Exception as e:
         await ctx.send(f"Error: {e}")
