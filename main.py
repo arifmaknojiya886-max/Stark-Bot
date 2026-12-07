@@ -1,4 +1,5 @@
 import discord
+import asyncio
 import os
 from discord.ext import commands
 import google.generativeai as genai
@@ -40,7 +41,7 @@ async def count(ctx):
 async def ask(ctx, *, question):
     await ctx.send("Thinking... 🤔")
     try:
-        response = model.generate_content("Answer in short, under 800 characters, in Hinglish: " + question)
+        response = await asyncio.to_thread(model.generate_content, "Answer in short, under 800 characters, in Hinglish: " + question)
         await ctx.send(response.text[:1900])
     except Exception as e:
         await ctx.send(f"Error: {e}")
