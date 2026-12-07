@@ -1,7 +1,10 @@
 import discord
 import os
 from discord.ext import commands
+import google.generativeai as genai
 
+genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+model = genai.GenerativeModel("gemini-1.5-flash")
 intents = discord.Intents.default()
 intents.message_content = True
 intents.members = True
@@ -33,6 +36,14 @@ async def count(ctx):
     global stark_count
     stark_count += 1
     await ctx.send(f"STARK Count: {stark_count}")
+    @bot.command()
+async def ask(ctx, *, question):
+    await ctx.send("Thinking... 🤔")
+    try:
+        response = model.generate_content(question)
+        await ctx.send(response.text[:1900])
+    except Exception as e:
+        await ctx.send(f"Error: {e}")
 @bot.event
 async def on_message(message):
     print(f"Message aaya: {message.content} from {message.author}")
