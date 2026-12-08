@@ -1,90 +1,111 @@
-import discord
-import wavelink
-import asyncio
 import os
+import discord
 from discord.ext import commands
 import google.generativeai as genai
+from PIL import Image
+import io
+import asyncio
 
-genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
-model = genai.GenerativeModel("gemini-4-hydrogen")
+TOKEN = os.getenv("DISCORD_TOKEN")
+GEMINI_KEY = os.getenv("GEMINI_API_KEY")
+genai.configure(api_key=GEMINI_KEY)
+
+# Fast wala model - Gemini 2.5 Flash
+chat_model = genai.GenerativeModel("gemini-2.5-flash")
+image_model = genai.GenerativeModel("gemini-2.5-flash-image")
+
 intents = discord.Intents.default()
 intents.message_content = True
 intents.members = True
 intents.voice_states = True
+intents.presences = True
 
 bot = commands.Bot(command_prefix="!", intents=intents)
 
-stark_count = 0
+# Memory - har user ki last 10 baat yaad rahegi
+memory = {}
+
+def get_history(user_id):
+    return memory.setdefault(user_id, [])
 
 @bot.event
 async def on_ready():
-    print(f"STARK is Online: {bot.user}")
-    node = wavelink.Node(uri="http://free-lava.heavencloud.in:4000", password="heavencloud.in")
-    await wavelink.Pool.connect(client=bot, nodes=[node])
+    print(f"STARK ONLINE - {bot.user}")
+    await bot.change_presence(activity=discord.Game(name="!help | STARK AI"))
 
-@bot.event
-async def on_member_join(member):
-    channel = discord.utils.get(member.guild.text_channels, name="general")
-    if channel:
-        await channel.send(f"Welcome {member.mention} to the server! STARK is here! 🔥")
-
-@bot.command()
-async def hello(ctx):
-    await ctx.send("Hello! STARK is Online... 🔥")
-
-@bot.command()
-async def stark(ctx):
-    await ctx.send("STARK is Here! 💪")
-
-@bot.command()
-async def count(ctx):
-    global stark_count
-    stark_count += 1
-    await ctx.send(f"STARK Count: {stark_count}")
-@bot.command()
-async def ask(ctx, *, question):
-    await ctx.send("Thinking... 🤔")
-    try:
-        response = await asyncio.to_thread(model.generate_content, "Answer in short, under 800 characters, in Hinglish: " + question)
-        await ctx.send(response.text[:1900])
-    except Exception as e:
-        await ctx.send(f"Error: {e}")
 @bot.event
 async def on_message(message):
-    print(f"Message aaya: {message.content} from {message.author}")
-    if message.author == bot.user:
+    if message.author.bot:
         return
-    if message.content == "!ping":
-        await message.channel.send("PONG! STARK sun raha hai 🔥")
+
+    # Agar bot ko tag kiya YA bot ke reply pe reply kiya - to AI bolega
+    is_reply_to_bot = False
+    if message.reference and message.reference.message_id:
+        try:
+            replied = await message.channel.fetch_message(message.reference.message_id)
+            if replied.author == bot.user:
+                is_reply_to_bot = True
+        except:
+            pass
+
+    if bot.user in message.mentions or is_reply_to_bot or message.content.startswith("!ask"):
+        async with message.channel.typing():
+            prompt = message.content.replace("!ask", "").strip()
+            if not prompt and message.attachments:
+                prompt = "Is image ke baare me batao"
+            if not prompt:
+                prompt = "Hi"
+
+            hist = get_history(message.author.id)
+            hist.append(f"User: {prompt}")
+            full_prompt = "Tu STARK hai, ek cool Hinglish me baat karne wala dost. Short, funny aur fast reply de.\n" + "\n".join(hist[-10:])
+
+            try:
+                # Agar image bheji hai to usko bhi padhega
+                if message.attachments:
+                    img_data = await message.attachments[0].read()
+                    img = Image.open(io.BytesIO(img_data))
+                    res = chat_model.generate_content([full_prompt, img])
+                else:
+                    res = chat_model.generate_content(full_prompt)
+
+                reply = res.text
+                hist.append(f"STARK: {reply}")
+                await message.reply(reply[:2000])
+            except Exception as e:
+                await message.reply(f"Arre ruk, thoda error aa gaya: {e}")
+
     await bot.process_commands(message)
-@bot.command()
-async def play(ctx, *, query: str):
-        await ctx.send("Searching... mil gaya to bajata hu")
-    if not ctx.author.voice:
-        return await ctx.send("Join the voice chat first!")
-    vc = ctx.guild.voice_client
-    if not vc:
-        vc = await ctx.author.voice.channel.connect(cls=wavelink.Player)
-    track = await wavelink.Playable.search(query)
-    if not track:
-        return await ctx.send("Song not found!")
-    track = track[0]
-    await vc.queue.put_wait(track)
-    if not vc.playing:
-        await vc.play(vc.queue.get())
-    await ctx.send(f"Added: **{track.title}**")
 
 @bot.command()
-async def skip(ctx):
-    vc = ctx.voice_client
-    if vc:
-        await vc.skip()
-        await ctx.send("Skipped!")
+async def imagine(ctx, *, prompt):
+    """!imagine ek cat with sunglasses"""
+    await ctx.send(f"🎨 Bana raha hu: **{prompt}**...")
+    try:
+        # Agar koi photo attach ki hai to usko edit karega
+        if ctx.message.attachments:
+            img_data = await ctx.message.attachments[0].read()
+            img = Image.open(io.BytesIO(img_data))
+            res = image_model.generate_content([f"Is image ko edit karo: {prompt}", img])
+        else:
+            res = image_model.generate_content(f"Generate a high quality image: {prompt}")
+
+        # Image nikal ke bhejo
+        for part in res.candidates[0].content.parts:
+            if hasattr(part, 'inline_data') and part.inline_data:
+                file = discord.File(io.BytesIO(part.inline_data.data), filename="stark.png")
+                await ctx.send(f"Ho gaya! 🔥", file=file)
+                return
+        await ctx.send("Image bani par bhej nahi paya, fir se try kar.")
+    except Exception as e:
+        await ctx.send(f"Image me error: {e}")
 
 @bot.command()
-async def stop(ctx):
-    vc = ctx.voice_client
-    if vc:
-        await vc.disconnect()
-        await ctx.send("Stopped!")
-bot.run(os.getenv("TOKEN"))
+async def ask(ctx, *, q):
+    await ctx.send("!ask use mat kar, mujhe tag kar ya mere reply pe reply kar, seedha baat karunga.")
+
+@bot.command()
+async def ping(ctx):
+    await ctx.send(f"Pong! {round(bot.latency*1000)}ms - STARK ready hai.")
+
+bot.run(TOKEN)
