@@ -39,13 +39,15 @@ async def on_ready():
 @bot.event
 async def on_message(message):
     if message.author.bot:
-            if not message.author.bot and not is_immune(message.author):
-        low = message.content.lower()
-        if any(w in low for w in BAD_WORDS):
+        return 
+            
+        if not message.author.bot and not is_immune(message.author):
+            low = message.content.lower()
+            if any(w in low for w in BAD_WORDS):
             await message.delete()
             await add_warn(message.author, "Gali / Bad word", message.channel)
             return
-        return
+             
 
     # Agar bot ko tag kiya YA bot ke reply pe reply kiya - to AI bolega
     is_reply_to_bot = False
