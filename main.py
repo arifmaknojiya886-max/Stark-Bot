@@ -39,10 +39,16 @@ async def send_long(target, text):
             import asyncio
             await asyncio.sleep(0.5)
 
-# HERO PHOTO - Wikipedia se real photo
+# HERO PHOTO - Wikipedia se real photo - SEARCH API wala fix
 def get_hero_photo(name):
     try:
-        url = f"https://en.wikipedia.org/w/api.php?action=query&format=json&prop=pageimages&piprop=original&titles={urllib.parse.quote(name)}"
+        s_url = f"https://en.wikipedia.org/w/api.php?action=query&format=json&list=search&srsearch={urllib.parse.quote(name)}&srlimit=1"
+        s_r = requests.get(s_url, headers={"User-Agent": "STARK-Bot"}, timeout=10).json()
+        results = s_r.get("query", {}).get("search", [])
+        if not results:
+            return None
+        title = results[0]["title"]
+        url = f"https://en.wikipedia.org/w/api.php?action=query&format=json&prop=pageimages&piprop=original&titles={urllib.parse.quote(title)}"
         r = requests.get(url, headers={"User-Agent": "STARK-Bot"}, timeout=10).json()
         pages = r.get("query", {}).get("pages", {})
         for p in pages.values():
@@ -128,7 +134,7 @@ async def on_message(message):
             photo_words = ["photo", "pic", "image", "picture"]
             if any(w in prompt.lower() for w in photo_words):
                 name = prompt.lower()
-                for w in ["photo", "pic", "image", "picture", "ki", "ka", "de", "do", "mujhe", "please", "pls", "batao", "dikhao"]:
+                for w in ["photo", "pic", "image", "picture", "ki", "ka", "de", "do", "mujhe", "please", "pls", "batao", "dikhao", "bhej", "bhejo", "send", "chahiye"]:
                     name = name.replace(w, "")
                 name = name.strip().strip(",").strip()
                 if not name:
@@ -147,7 +153,10 @@ async def on_message(message):
                     await message.reply("Could not find photo, try another name.")
                     return
                 except Exception as e:
-                    await message.reply(f"Could not generate photo: {str(e)[:500]}")
+                    if "429" in str(e) or "quota" in str(e).lower():
+                        await message.reply("Photo limit for today is over, try again tomorrow. For now search on Google.")
+                    else:
+                        await message.reply(f"Could not generate photo: {str(e)[:500]}")
                     return
 
             full_prompt = (
@@ -173,7 +182,10 @@ async def on_message(message):
                 hist.append(f"STARK: {reply}")
                 await send_long(message, reply)
             except Exception as e:
-                await message.reply(f"Error: {str(e)[:500]}")
+                if "429" in str(e) or "quota" in str(e).lower():
+                    await message.reply("Chat limit for today is over, try again after some time.")
+                else:
+                    await message.reply(f"Error: {str(e)[:500]}")
     await bot.process_commands(message)
 
 @bot.command()
