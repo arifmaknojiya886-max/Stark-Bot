@@ -6,6 +6,8 @@ from PIL import Image
 import io
 import re
 import datetime
+import requests
+import urllib.parse
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 GEMINI_KEY = os.getenv("GEMINI_API_KEY")
@@ -27,6 +29,28 @@ BAD_WORDS = ["bkl", "mc", "bc", "chutiya", "madarchod"]
 
 def get_history(user_id):
     return memory.setdefault(user_id, [])
+
+# 2K FIX - Lamba reply ko tukdo me bhejega, error nahi aayega
+async def send_long(target, text):
+    text = str(text)
+    for i in range(0, len(text), 1900):
+        await target.reply(text[i:i+1900]) if hasattr(target, 'reply') else await target.send(text[i:i+1900])
+        if i + 1900 < len(text):
+            import asyncio
+            await asyncio.sleep(0.5)
+
+# HERO PHOTO - Wikipedia se real photo
+def get_hero_photo(name):
+    try:
+        url = f"https://en.wikipedia.org/w/api.php?action=query&format=json&prop=pageimages&piprop=original&titles={urllib.parse.quote(name)}"
+        r = requests.get(url, headers={"User-Agent": "STARK-Bot"}, timeout=10).json()
+        pages = r.get("query", {}).get("pages", {})
+        for p in pages.values():
+            if "original" in p:
+                return p["original"]["source"]
+    except:
+        pass
+    return None
 
 def is_immune(member):
     if not isinstance(member, discord.Member):
@@ -61,7 +85,7 @@ async def add_warn(member, reason, channel):
             await member.timeout(datetime.timedelta(minutes=30), reason="3 Warns - Auto Mute")
             await channel.send(f"🔇 {member.mention} has been auto-muted for **30 min** for 3 Warns.")
         except Exception as e:
-            await channel.send(f"Could not mute: {e}")
+            await channel.send(f"Could not mute: {str(e)[:500]}")
 
 @bot.event
 async def on_ready():
@@ -99,7 +123,45 @@ async def on_message(message):
                 prompt = "Hi"
             hist = get_history(message.author.id)
             hist.append(f"User: {prompt}")
-            full_prompt = "You are STARK, a cool friend who replies in English. Give short, funny and fast replies.\n" + "\n".join(hist[-10:])
+
+            # HERO PHOTO SYSTEM - Tag karke photo mangne pe
+            photo_words = ["photo", "pic", "image", "picture"]
+            if any(w in prompt.lower() for w in photo_words):
+                name = prompt.lower()
+                for w in ["photo", "pic", "image", "picture", "ki", "ka", "de", "do", "mujhe", "please", "pls", "batao", "dikhao"]:
+                    name = name.replace(w, "")
+                name = name.strip().strip(",").strip()
+                if not name:
+                    name = prompt
+                real_url = get_hero_photo(name)
+                if real_url:
+                    await message.reply(f"Here is {name.title()}'s photo! 🔥\n{real_url}")
+                    return
+                try:
+                    img_res = image_model.generate_content(f"Generate a high quality image: {prompt}")
+                    for part in img_res.candidates[0].content.parts:
+                        if hasattr(part, 'inline_data') and part.inline_data:
+                            file = discord.File(io.BytesIO(part.inline_data.data), filename="stark.png")
+                            await message.reply("Here is your photo! 🔥", file=file)
+                            return
+                    await message.reply("Could not find photo, try another name.")
+                    return
+                except Exception as e:
+                    await message.reply(f"Could not generate photo: {str(e)[:500]}")
+                    return
+
+            full_prompt = (
+                "You are STARK, a smart AI assistant like Meta AI, living inside Discord. "
+                "You are helpful, intelligent, friendly and a bit funny. "
+                "You can answer any question - coding, study, tech, life, jokes, motivation, English/Hindi, anything. "
+                "If user asks in Hindi/Hinglish, reply in same Hinglish. If user asks in English, reply in English. "
+                "Give clear, correct and complete answers, not just 1 line. Use examples when needed. "
+                "If user sends code, fix it and explain in simple words. "
+                "If user sends an image, describe it and answer about it. "
+                "Remember previous chat and reply in context. "
+                "Keep tone like a smart best friend, not like a robot. "
+                "Chat history:\n" + "\n".join(hist[-15:])
+            )
             try:
                 if message.attachments:
                     img_data = await message.attachments[0].read()
@@ -109,29 +171,10 @@ async def on_message(message):
                     res = chat_model.generate_content(full_prompt)
                 reply = res.text
                 hist.append(f"STARK: {reply}")
-                await message.reply(reply[:2000])
+                await send_long(message, reply)
             except Exception as e:
-                await message.reply(f"Hi, please have patience, error found: {e}")
+                await message.reply(f"Error: {str(e)[:500]}")
     await bot.process_commands(message)
-
-@bot.command()
-async def imagine(ctx, *, prompt):
-    await ctx.send(f"🎨 Generating: **{prompt}**...")
-    try:
-        if ctx.message.attachments:
-            img_data = await ctx.message.attachments[0].read()
-            img = Image.open(io.BytesIO(img_data))
-            res = image_model.generate_content([f"Edit this image: {prompt}", img])
-        else:
-            res = image_model.generate_content(f"Generate a high quality image: {prompt}")
-        for part in res.candidates[0].content.parts:
-            if hasattr(part, 'inline_data') and part.inline_data:
-                file = discord.File(io.BytesIO(part.inline_data.data), filename="stark.png")
-                await ctx.send("Done! 🔥", file=file)
-                return
-        await ctx.send("Try Again Please")
-    except Exception as e:
-        await ctx.send(f"Image Not Found: {e}")
 
 @bot.command()
 async def ask(ctx, *, q):
