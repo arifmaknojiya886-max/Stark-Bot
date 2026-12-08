@@ -115,3 +115,4 @@ async def on_message(message):
                     img = Image.open(io.BytesIO(img_data))
                     res = chat_model.generate_content([full_prompt, img])
                 else
+                bot.run(TOKEN)
