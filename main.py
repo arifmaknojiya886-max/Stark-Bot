@@ -61,7 +61,9 @@ async def on_message(message):
 async def play(ctx, *, query: str):
     if not ctx.author.voice:
         return await ctx.send("Join the voice chat first!")
-    vc = ctx.voice_client or await ctx.author.voice.channel.connect(cls=wavelink.Player)
+    vc = ctx.guild.voice_client
+if not vc:
+    vc = await ctx.author.voice.channel.connect(cls=wavelink.Player)
     track = await wavelink.Playable.search(query)
     if not track:
         return await ctx.send("Song not found!")
