@@ -4,3 +4,5 @@ python-dotenv
 Pillow
 aiohttp
 audioop-lts
+wavelink==3.4.1
+spotipy
