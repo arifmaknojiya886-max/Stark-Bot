@@ -69,8 +69,15 @@ async def add_warn(member, reason, channel):
 async def on_ready():
     print(f"STARK ONLINE - {bot.user}")
     await bot.change_presence(activity=discord.Game(name="!help | STARK AI"))
-    node = wavelink.Node(uri="http://free-lava.heavencloud.in:4000", password="heavencloud.in")
+    nodes = [
+        wavelink.Node(uri="http://free-lava.heavencloud.in:4000", password="heavencloud.in"),
+        wavelink.Node(uri="http://lavalink.jirayu.net:1355", password="youshallnotpass"),
+    ]
     try:
+        await wavelink.Pool.connect(client=bot, nodes=nodes)
+        print("LAVALINK CONNECTED")
+    except Exception as e:
+        print(f"Lavalink fail: {e}")
         await wavelink.Pool.connect(client=bot, nodes=[node])
         print("LAVALINK CONNECTED")
     except Exception as e:
