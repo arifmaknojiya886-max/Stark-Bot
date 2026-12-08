@@ -19,7 +19,7 @@ stark_count = 0
 @bot.event
 async def on_ready():
     print(f"STARK is Online: {bot.user}")
-    node = wavelink.Node(uri="http://nozomi.proxy.rlwy.net:32198", password="STARK")
+    node = wavelink.Node(uri="http://free-lava.heavencloud.in:4000", password="heavencloud.in")
     await wavelink.Pool.connect(client=bot, nodes=[node])
 
 @bot.event
