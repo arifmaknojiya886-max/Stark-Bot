@@ -1,4 +1,5 @@
 import discord
+import wavelink
 import asyncio
 import os
 from discord.ext import commands
@@ -9,6 +10,7 @@ model = genai.GenerativeModel("gemini-4-hydrogen")
 intents = discord.Intents.default()
 intents.message_content = True
 intents.members = True
+intents.voice_states = True
 
 bot = commands.Bot(command_prefix="!", intents=intents)
 
@@ -17,6 +19,8 @@ stark_count = 0
 @bot.event
 async def on_ready():
     print(f"STARK is Online: {bot.user}")
+        node = wavelink.Node(uri="https://abundant-elegance-production-a9c1e5a8.up.railway.app:443", password="STARK")
+    await wavelink.Pool.connect(client=bot, nodes=[node])
 
 @bot.event
 async def on_member_join(member):
@@ -53,4 +57,31 @@ async def on_message(message):
     if message.content == "!ping":
         await message.channel.send("PONG! STARK sun raha hai 🔥")
     await bot.process_commands(message)
+@bot.command()
+async def play(ctx, *, query: str):
+    if not ctx.author.voice:
+        return await ctx.send("Join the voice chat first!")
+    vc = ctx.voice_client or await ctx.author.voice.channel.connect(cls=wavelink.Player)
+    track = await wavelink.Playable.search(query)
+    if not track:
+        return await ctx.send("Song not found!")
+    track = track[0]
+    await vc.queue.put_wait(track)
+    if not vc.playing:
+        await vc.play(vc.queue.get())
+    await ctx.send(f"Added: **{track.title}**")
+
+@bot.command()
+async def skip(ctx):
+    vc = ctx.voice_client
+    if vc:
+        await vc.skip()
+        await ctx.send("Skipped!")
+
+@bot.command()
+async def stop(ctx):
+    vc = ctx.voice_client
+    if vc:
+        await vc.disconnect()
+        await ctx.send("Stopped!")
 bot.run(os.getenv("TOKEN"))
