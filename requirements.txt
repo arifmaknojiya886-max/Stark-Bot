@@ -1,2 +1,3 @@
 discord.py
 google-generativeai
+wavelink==3.4.1
