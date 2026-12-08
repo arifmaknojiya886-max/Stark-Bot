@@ -70,7 +70,6 @@ async def on_ready():
     print(f"STARK ONLINE - {bot.user}")
     await bot.change_presence(activity=discord.Game(name="!help | STARK AI"))
     nodes = [
-        wavelink.Node(uri="http://free-lava.heavencloud.in:4000", password="heavencloud.in"),
         wavelink.Node(uri="http://lavalink.jirayu.net:1355", password="youshallnotpass"),
     ]
     try:
@@ -109,5 +108,10 @@ async def on_message(message):
                 prompt = "Hi"
             hist = get_history(message.author.id)
             hist.append(f"User: {prompt}")
-            full_prompt = "You are STARK, a cool friend who replies in Hinglish. Give short, funny and fast replies.\n" + "\n".join(hist[-10:])
+            full_prompt = "You are STARK, a cool friend who replies in English. Give short, funny and fast replies.\n" + "\n".join(hist[-10:])
             try:
+                if message.attachments:
+                    img_data = await message.attachments[0].read()
+                    img = Image.open(io.BytesIO(img_data))
+                    res = chat_model.generate_content([full_prompt, img])
+                else
