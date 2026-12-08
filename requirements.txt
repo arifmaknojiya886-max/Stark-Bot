@@ -1,8 +1,3 @@
-discord.py==2.3.2
-google-generativeai==0.8.5
-python-dotenv
+discord.py
+google-generativeai
 Pillow
-aiohttp
-audioop-lts
-wavelink==3.4.1
-spotipy
