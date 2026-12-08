@@ -59,6 +59,7 @@ async def on_message(message):
     await bot.process_commands(message)
 @bot.command()
 async def play(ctx, *, query: str):
+        await ctx.send("Searching... mil gaya to bajata hu")
     if not ctx.author.voice:
         return await ctx.send("Join the voice chat first!")
     vc = ctx.guild.voice_client
