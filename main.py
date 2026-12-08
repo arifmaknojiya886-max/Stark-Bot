@@ -4,7 +4,6 @@ from discord.ext import commands
 import google.generativeai as genai
 from PIL import Image
 import io
-import wavelink
 import re
 import datetime
 
@@ -68,14 +67,7 @@ async def add_warn(member, reason, channel):
 async def on_ready():
     print(f"STARK ONLINE - {bot.user}")
     await bot.change_presence(activity=discord.Game(name="!help | STARK AI"))
-    nodes = [
-        wavelink.Node(uri="http://lavalink.jirayu.net:1355", password="youshallnotpass"),
-    ]
-    try:
-        await wavelink.Pool.connect(client=bot, nodes=nodes)
-        print("LAVALINK CONNECTED")
-    except Exception as e:
-        print(f"Lavalink fail: {e}")
+    print("LAVALINK DISABLED - Music off for now")
 
 @bot.event
 async def on_message(message):
@@ -191,45 +183,19 @@ async def warn(ctx, member: discord.Member, *, reason="No reason"):
 
 @bot.command()
 async def play(ctx, *, query):
-    if not ctx.author.voice:
-        return await ctx.send("First join a VC!")
-    if not wavelink.Pool.nodes:
-        return await ctx.send("Lavalink not connected, try again after 10 sec.")
-    player = ctx.guild.voice_client
-    if not player:
-        player = await ctx.author.voice.channel.connect(cls=wavelink.Player)
-    tracks = await wavelink.Playable.search(query)
-    if not tracks:
-        return await ctx.send("Song not found.")
-    track = tracks[0]
-    await player.queue.put_wait(track)
-    if not player.playing:
-        await player.play(player.queue.get())
-    await ctx.send(f"🎵 Now playing: **{track.title}**")
+    await ctx.send("🎵 Music is currently under maintenance. Please try again later.")
 
 @bot.command()
 async def skip(ctx):
-    vc = ctx.guild.voice_client
-    if vc and vc.playing:
-        await vc.skip()
-        await ctx.send("⏭️ Skipped.")
-    else:
-        await ctx.send("Nothing is playing right now.")
+    await ctx.send("🎵 Music is currently under maintenance.")
 
 @bot.command()
 async def stop(ctx):
-    vc = ctx.guild.voice_client
-    if vc:
-        await vc.disconnect()
-        await ctx.send("⏹️ Music stopped, left VC.")
+    await ctx.send("🎵 Music is currently under maintenance.")
 
 @bot.command()
 async def queue(ctx):
-    vc = ctx.guild.voice_client
-    if not vc or not vc.queue:
-        return await ctx.send("Queue is empty.")
-    msg = "\n".join([f"{i+1}. {t.title}" for i, t in enumerate(list(vc.queue)[:10])])
-    await ctx.send(f"**Queue:**\n{msg}")
+    await ctx.send("🎵 Music is currently under maintenance.")
 
 @bot.command()
 async def online(ctx):
