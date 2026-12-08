@@ -4,7 +4,6 @@ from discord.ext import commands
 import google.generativeai as genai
 from PIL import Image
 import io
-import asyncio
 import wavelink
 import re
 import datetime
@@ -114,5 +113,128 @@ async def on_message(message):
                     img_data = await message.attachments[0].read()
                     img = Image.open(io.BytesIO(img_data))
                     res = chat_model.generate_content([full_prompt, img])
-                else
-                bot.run(TOKEN)
+                else:
+                    res = chat_model.generate_content(full_prompt)
+                reply = res.text
+                hist.append(f"STARK: {reply}")
+                await message.reply(reply[:2000])
+            except Exception as e:
+                await message.reply(f"Hi, please have patience, error found: {e}")
+    await bot.process_commands(message)
+
+@bot.command()
+async def imagine(ctx, *, prompt):
+    await ctx.send(f"🎨 Generating: **{prompt}**...")
+    try:
+        if ctx.message.attachments:
+            img_data = await ctx.message.attachments[0].read()
+            img = Image.open(io.BytesIO(img_data))
+            res = image_model.generate_content([f"Edit this image: {prompt}", img])
+        else:
+            res = image_model.generate_content(f"Generate a high quality image: {prompt}")
+        for part in res.candidates[0].content.parts:
+            if hasattr(part, 'inline_data') and part.inline_data:
+                file = discord.File(io.BytesIO(part.inline_data.data), filename="stark.png")
+                await ctx.send("Done! 🔥", file=file)
+                return
+        await ctx.send("Try Again Please")
+    except Exception as e:
+        await ctx.send(f"Image Not Found: {e}")
+
+@bot.command()
+async def ask(ctx, *, q):
+    await ctx.send("Don't use !ask, just tag me or reply to my message, I will respond directly.")
+
+@bot.command()
+async def ping(ctx):
+    await ctx.send(f"Pong! {round(bot.latency*1000)}ms - STARK is ready.")
+
+@bot.command()
+@commands.has_permissions(kick_members=True)
+async def kick(ctx, member: discord.Member, *, reason="No reason"):
+    if is_immune(member):
+        return await ctx.send("This user is Owner / equal to Owner, cannot use power on them.")
+    await member.kick(reason=reason)
+    await ctx.send(f"👢 {member.mention} kicked - {reason}")
+
+@bot.command()
+@commands.has_permissions(ban_members=True)
+async def ban(ctx, member: discord.Member, *, reason="No reason"):
+    if is_immune(member):
+        return await ctx.send("This user is Owner / equal to Owner, cannot use power on them.")
+    await member.ban(reason=reason)
+    await ctx.send(f"🔨 {member.mention} banned - {reason}")
+
+@bot.command()
+@commands.has_permissions(moderate_members=True)
+async def mute(ctx, member: discord.Member, duration="10m", *, reason="No reason"):
+    if is_immune(member):
+        return await ctx.send("This user is Owner / equal to Owner, cannot use power on them.")
+    secs = parse_time(duration)
+    if secs is None:
+        return await ctx.send("Write time like this: `!mute @user 10m reason` / `1h` / `1d` / `30s`")
+    await member.timeout(datetime.timedelta(seconds=secs), reason=reason)
+    await ctx.send(f"🔇 {member.mention} muted for **{duration}** - {reason}")
+
+@bot.command()
+@commands.has_permissions(moderate_members=True)
+async def unmute(ctx, member: discord.Member):
+    await member.timeout(None)
+    await ctx.send(f"🔊 {member.mention} unmuted.")
+
+@bot.command()
+@commands.has_permissions(moderate_members=True)
+async def warn(ctx, member: discord.Member, *, reason="No reason"):
+    if is_immune(member):
+        return await ctx.send("This user is Owner / equal to Owner, cannot use power on them.")
+    await add_warn(member, reason, ctx.channel)
+
+@bot.command()
+async def play(ctx, *, query):
+    if not ctx.author.voice:
+        return await ctx.send("First join a VC!")
+    if not wavelink.Pool.nodes:
+        return await ctx.send("Lavalink not connected, try again after 10 sec.")
+    player = ctx.guild.voice_client
+    if not player:
+        player = await ctx.author.voice.channel.connect(cls=wavelink.Player)
+    tracks = await wavelink.Playable.search(query)
+    if not tracks:
+        return await ctx.send("Song not found.")
+    track = tracks[0]
+    await player.queue.put_wait(track)
+    if not player.playing:
+        await player.play(player.queue.get())
+    await ctx.send(f"🎵 Now playing: **{track.title}**")
+
+@bot.command()
+async def skip(ctx):
+    vc = ctx.guild.voice_client
+    if vc and vc.playing:
+        await vc.skip()
+        await ctx.send("⏭️ Skipped.")
+    else:
+        await ctx.send("Nothing is playing right now.")
+
+@bot.command()
+async def stop(ctx):
+    vc = ctx.guild.voice_client
+    if vc:
+        await vc.disconnect()
+        await ctx.send("⏹️ Music stopped, left VC.")
+
+@bot.command()
+async def queue(ctx):
+    vc = ctx.guild.voice_client
+    if not vc or not vc.queue:
+        return await ctx.send("Queue is empty.")
+    msg = "\n".join([f"{i+1}. {t.title}" for i, t in enumerate(list(vc.queue)[:10])])
+    await ctx.send(f"**Queue:**\n{msg}")
+
+@bot.command()
+async def online(ctx):
+    total = len(ctx.guild.members)
+    online_c = sum(1 for m in ctx.guild.members if m.status != discord.Status.offline)
+    await ctx.send(f"🟢 **Online:** {online_c} / {total}\n👥 Total Members: {total}")
+
+bot.run(TOKEN)
