@@ -30,10 +30,6 @@ BAD_WORDS = ["bkl", "mc", "bc", "chutiya", "madarchod"]
 def get_history(user_id):
     return memory.setdefault(user_id, [])
 
-def send_long(target, text):
-    text = str(text)
-    return text
-
 async def send_long_reply(target, text):
     text = str(text)
     for i in range(0, len(text), 1900):
@@ -42,25 +38,35 @@ async def send_long_reply(target, text):
             import asyncio
             await asyncio.sleep(0.5)
 
-# LIVE SEARCH - Meta AI jaisa live jawab ke liye, 409 / 404 se safe hai
+# LIVE SEARCH - Wikipedia Summary wala - isme date pakki hoti hai, 409 / 404 safe
 def search_web(query):
     try:
+        q = query.lower()
+        for w in ["release", "date", "kab", "movie", "film", "ka", "ki", "kya", "hai", "avengers", "when", "is", "the"]:
+            q = re.sub(r"\b" + w + r"\b", "", q)
+        q = re.sub(r"\s+", " ", q).strip()
+        if not q:
+            q = query
+        s_url = f"https://en.wikipedia.org/w/api.php?action=query&format=json&list=search&srsearch={urllib.parse.quote(q)}&srlimit=1"
+        s_r = requests.get(s_url, headers={"User-Agent": "STARK-Bot"}, timeout=8)
+        if s_r.status_code == 200:
+            results = s_r.json().get("query", {}).get("search", [])
+            if results:
+                title = results[0].get("title", "")
+                if title:
+                    sum_url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{urllib.parse.quote(title)}"
+                    sum_r = requests.get(sum_url, headers={"User-Agent": "STARK-Bot"}, timeout=8)
+                    if sum_r.status_code == 200:
+                        extract = sum_r.json().get("extract", "")
+                        if extract:
+                            return extract[:1000]
+        # Fallback - DuckDuckGo
         url = f"https://api.duckduckgo.com/?q={urllib.parse.quote(query)}&format=json&no_html=1&skip_disambig=1"
         r = requests.get(url, headers={"User-Agent": "STARK-Bot"}, timeout=8)
-        if r.status_code != 200:
-            return ""
-        j = r.json()
-        text = j.get("AbstractText", "")
-        if text:
-            return text
-        w_url = f"https://en.wikipedia.org/w/api.php?action=query&format=json&list=search&srsearch={urllib.parse.quote(query)}&srlimit=1"
-        w_r = requests.get(w_url, headers={"User-Agent": "STARK-Bot"}, timeout=8)
-        if w_r.status_code != 200:
-            return ""
-        w_j = w_r.json()
-        results = w_j.get("query", {}).get("search", [])
-        if results:
-            return results[0].get("snippet", "").replace("<span class=\"searchmatch\">", "").replace("</span>", "")
+        if r.status_code == 200:
+            text = r.json().get("AbstractText", "")
+            if text:
+                return text
     except:
         pass
     return ""
@@ -139,7 +145,7 @@ async def on_message(message):
             hist.append(f"User: {prompt}")
 
             # LIVE SEARCH - date / news / score / price pe live info lao
-            live_keywords = ["release", "date", "kab", "news", "score", "price", "latest", "abhi", "today", "aaj", "kal", "hoga", "kab hai", "kya hai", "kaun", "kitne", "kahan"]
+            live_keywords = ["release", "date", "kab", "news", "score", "price", "latest", "abhi", "today", "aaj", "kal", "hoga", "kab hai", "kya hai", "kaun", "kitne", "kahan", "when", "doomsday", "avengers"]
             live_info = ""
             if any(k in prompt.lower() for k in live_keywords):
                 live_info = search_web(prompt)
@@ -176,11 +182,10 @@ async def on_message(message):
                     await message.reply("Model update ho raha hai, thodi der baad try karo.")
                 else:
                     await message.reply(f"Error: {str(e)[:200]}")
+        # DOUBLE REPLY FIX - !ask ko yahi handle kiya, dobara command me mat bhejo
+        if message.content.startswith("!ask"):
+            return
     await bot.process_commands(message)
-
-@bot.command()
-async def ask(ctx, *, q):
-    await ctx.send("Don't use !ask, just tag me or reply to my message, I will respond directly.")
 
 @bot.command()
 async def ping(ctx):
