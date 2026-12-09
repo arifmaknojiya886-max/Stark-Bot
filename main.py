@@ -61,7 +61,7 @@ def ask_groq(prompt, history):
             "You are STARK, exactly like Meta AI living inside Discord. "
             "You are helpful, intelligent, friendly, honest and a bit funny. "
             "Answer every question correctly like Meta AI does - coding, study, tech, life, jokes, motivation, English, movies, sports, news, anything. "
-            "Always reply in English, even if user asks in Hindi or Hinglish. "
+            "Detect the language the user is speaking in - Hindi, Hinglish, English, Marathi, Gujarati, Bengali, Tamil, Telugu, Urdu, or any other language - and ALWAYS reply in that exact same language. Never switch to English if user asked in another language. "
             "Give clear, correct and complete answers in under 2000 words, not just 1 line. Use examples when needed. "
             "NEVER GUESS: If you are not 100% sure about a date, news, score or recent event, clearly say 'I am not sure, my knowledge may be old, please check official source' - DO NOT invent a date or fact. "
             "Be direct, no extra nonsense, no long error messages. "
@@ -156,4 +156,3 @@ async def ping(ctx):
     await ctx.send(f"Pong! {round(bot.latency*1000)}ms - STARK is ready.")
 
 bot.run(TOKEN)
-          
