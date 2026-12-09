@@ -55,6 +55,17 @@ def search_web(query):
         pass
     return ""
 
+def get_lang_instruction(prompt):
+    p = prompt.lower()
+    hindi_words = ["tu", "tum", "kya", "kaise", "kab", "kahan", "kyu", "kyun", "mere", "mera", "tera", "uska", "bata", "batao", "kar", "sakta", "sakte", "hai", "hoga", "chahiye", "kaisa", "kitna", "kis", "liye", "aur", "bhi", "karo", "karke"]
+    if any("\u0900" <= c <= "\u097F" for c in prompt):
+        return "CRITICAL: User wrote in Hindi (Devanagari). Reply ONLY in Hindi Devanagari. Do NOT use English."
+    if any(w in p.split() for w in hindi_words):
+        return "CRITICAL: User wrote in Hinglish (Hindi in Roman script). Reply ONLY in Hinglish - Hindi words in Roman English letters like 'tu, kya, kar sakta hai'. Do NOT reply in pure English. Example: 'Haan bhai, main ye kar sakta hu' - like this."
+    if any(w in p.split() for w in ["kay", "kasa", "kuthe", "kadi", "kahi"]):
+        return "CRITICAL: User wrote in Marathi. Reply ONLY in Marathi."
+    return "CRITICAL: Reply in the exact same language and script the user used. Do NOT switch to English."
+
 def ask_groq(prompt, history):
     messages = [
         {"role": "system", "content": (
@@ -134,6 +145,8 @@ async def on_message(message):
                 live_info = search_web(prompt)
             if live_info:
                 prompt = prompt + f"\n\nUse this LIVE INFO, do not guess: {live_info}"
+            # FORCE LANGUAGE - Code khud detect karega, model ko zabardasti bolega
+            prompt = prompt + f"\n\n{get_lang_instruction(prompt)}"
 
             try:
                 reply = ask_groq(prompt, hist)
