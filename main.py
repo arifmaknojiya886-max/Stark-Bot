@@ -13,8 +13,9 @@ TOKEN = os.getenv("DISCORD_TOKEN")
 GEMINI_KEY = os.getenv("GEMINI_API_KEY")
 genai.configure(api_key=GEMINI_KEY)
 
-chat_model = genai.GenerativeModel("gemini-2.5-flash")
-image_model = genai.GenerativeModel("gemini-2.5-flash-image")
+# LATEST GEMINI - 2.5 band ho gaya hai, isliye 3.5-flash-lite
+chat_model = genai.GenerativeModel("gemini-3.5-flash-lite")
+image_model = genai.GenerativeModel("gemini-3.5-flash-lite")
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -143,7 +144,10 @@ async def on_message(message):
                     name = prompt
                 real_url = get_hero_photo(name)
                 if real_url:
-                    await message.reply(f"Here is {name.title()}'s photo! 🔥\n{real_url}")
+                    # EMBED FIX - Link text nahi dikhega, sirf photo dikhegi
+                    embed = discord.Embed(title=f"Here is {name.title()}'s photo! 🔥", color=0xFF0000)
+                    embed.set_image(url=real_url)
+                    await message.reply(embed=embed)
                     return
                 # PHOTO NA MILE TO BAS YE BOLEGA - GEMINI IMAGE CALL NAHI HOGA, ISLIYE 429 ERROR KABHI NAHI AAYEGA
                 await message.reply("Could not find photo on Wikipedia, try another name like 'Shah Rukh Khan' or 'Range Rover'.")
