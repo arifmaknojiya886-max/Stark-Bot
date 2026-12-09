@@ -123,6 +123,8 @@ async def on_message(message):
     if bot.user in message.mentions or is_reply_to_bot or message.content.startswith("!ask"):
         async with message.channel.typing():
             prompt = message.content.replace("!ask", "").strip()
+            # TAG FIX - @STARK wala <@123...> mention hata do, warna naam me ghus jata hai
+            prompt = re.sub(r"<@!?\d+>", "", prompt).strip().replace("@STARK", "").replace("@Stark", "").replace("@stark", "").strip()
             if not prompt and message.attachments:
                 prompt = "Tell me about this image"
             if not prompt:
@@ -134,7 +136,7 @@ async def on_message(message):
             photo_words = ["photo", "pic", "image", "picture"]
             if any(w in prompt.lower() for w in photo_words):
                 name = prompt.lower()
-                for w in ["photo", "pic", "image", "picture", "ki", "ka", "de", "do", "mujhe", "please", "pls", "batao", "dikhao", "bhej", "bhejo", "send", "chahiye"]:
+                for w in ["photo", "pic", "image", "picture", "ki", "ka", "de", "do", "mujhe", "please", "pls", "batao", "dikhao", "bhej", "bhejo", "send", "chahiye", "stark"]:
                     name = name.replace(w, "")
                 name = name.strip().strip(",").strip()
                 if not name:
