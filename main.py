@@ -6,12 +6,14 @@ from PIL import Image
 import io
 import re
 import datetime
+import requests
+import urllib.parse
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 GEMINI_KEY = os.getenv("GEMINI_API_KEY")
 genai.configure(api_key=GEMINI_KEY)
 
-# LATEST GEMINI - 2.5 band hai, 3.5-flash-lite hi latest hai
+# LATEST GEMINI - Meta AI jaisa fast + sahi
 chat_model = genai.GenerativeModel("gemini-3.5-flash-lite")
 
 intents = discord.Intents.default()
@@ -28,14 +30,40 @@ BAD_WORDS = ["bkl", "mc", "bc", "chutiya", "madarchod"]
 def get_history(user_id):
     return memory.setdefault(user_id, [])
 
-# 2K FIX - Lamba reply ko tukdo me bhejega, error nahi aayega
-async def send_long(target, text):
+def send_long(target, text):
+    text = str(text)
+    return text
+
+async def send_long_reply(target, text):
     text = str(text)
     for i in range(0, len(text), 1900):
         await target.reply(text[i:i+1900]) if hasattr(target, 'reply') else await target.send(text[i:i+1900])
         if i + 1900 < len(text):
             import asyncio
             await asyncio.sleep(0.5)
+
+# LIVE SEARCH - Meta AI jaisa live jawab ke liye, 409 / 404 se safe hai
+def search_web(query):
+    try:
+        url = f"https://api.duckduckgo.com/?q={urllib.parse.quote(query)}&format=json&no_html=1&skip_disambig=1"
+        r = requests.get(url, headers={"User-Agent": "STARK-Bot"}, timeout=8)
+        if r.status_code != 200:
+            return ""
+        j = r.json()
+        text = j.get("AbstractText", "")
+        if text:
+            return text
+        w_url = f"https://en.wikipedia.org/w/api.php?action=query&format=json&list=search&srsearch={urllib.parse.quote(query)}&srlimit=1"
+        w_r = requests.get(w_url, headers={"User-Agent": "STARK-Bot"}, timeout=8)
+        if w_r.status_code != 200:
+            return ""
+        w_j = w_r.json()
+        results = w_j.get("query", {}).get("search", [])
+        if results:
+            return results[0].get("snippet", "").replace("<span class=\"searchmatch\">", "").replace("</span>", "")
+    except:
+        pass
+    return ""
 
 def is_immune(member):
     if not isinstance(member, discord.Member):
@@ -102,7 +130,6 @@ async def on_message(message):
     if bot.user in message.mentions or is_reply_to_bot or message.content.startswith("!ask"):
         async with message.channel.typing():
             prompt = message.content.replace("!ask", "").strip()
-            # TAG FIX - @STARK wala <@123...> mention hata do
             prompt = re.sub(r"<@!?\d+>", "", prompt).strip().replace("@STARK", "").replace("@Stark", "").replace("@stark", "").strip()
             if not prompt and message.attachments:
                 prompt = "Tell me about this image"
@@ -111,15 +138,24 @@ async def on_message(message):
             hist = get_history(message.author.id)
             hist.append(f"User: {prompt}")
 
+            # LIVE SEARCH - date / news / score / price pe live info lao
+            live_keywords = ["release", "date", "kab", "news", "score", "price", "latest", "abhi", "today", "aaj", "kal", "hoga", "kab hai", "kya hai", "kaun", "kitne", "kahan"]
+            live_info = ""
+            if any(k in prompt.lower() for k in live_keywords):
+                live_info = search_web(prompt)
+
             full_prompt = (
-                "You are STARK, a smart AI assistant like Meta AI, living inside Discord. "
-                "You are helpful, intelligent, friendly and a bit funny. "
-                "You can answer any question - coding, study, tech, life, jokes, motivation, English/Hindi, anything. "
+                "You are STARK, exactly like Meta AI living inside Discord. "
+                "You are helpful, intelligent, friendly, honest and a bit funny. "
+                "Answer every question correctly like Meta AI does - coding, study, tech, life, jokes, motivation, English/Hindi, movies, sports, news, anything. "
                 "If user asks in Hindi/Hinglish, reply in same Hinglish. If user asks in English, reply in English. "
                 "Give clear, correct and complete answers in under 2000 words, not just 1 line. Use examples when needed. "
+                "Use this LIVE INFO if available, do not guess old dates: " + live_info + " "
+                "NEVER GUESS: If LIVE INFO is empty and you are not 100% sure about a date, news, score or recent event, clearly say 'I am not sure, my knowledge may be old, please check official source' - DO NOT invent a date or fact. "
+                "Be direct, no extra bakwaas, no long error messages. "
                 "If user sends code, fix it and explain in simple words. "
                 "If user sends an image, describe it and answer about it. "
-                "Remember previous chat and reply in context, so user can reply to your reply and continue talking. "
+                "Remember previous chat and reply in context, so user can reply to your reply and continue talking like a real conversation. "
                 "Keep tone like a smart best friend, not like a robot. "
                 "Chat history:\n" + "\n".join(hist[-15:])
             )
@@ -132,7 +168,7 @@ async def on_message(message):
                     res = chat_model.generate_content(full_prompt)
                 reply = res.text
                 hist.append(f"STARK: {reply}")
-                await send_long(message, reply)
+                await send_long_reply(message, reply)
             except Exception as e:
                 if "429" in str(e) or "quota" in str(e).lower():
                     await message.reply("Chat limit for today is over, try again after some time.")
