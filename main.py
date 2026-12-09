@@ -143,21 +143,9 @@ async def on_message(message):
                 if real_url:
                     await message.reply(f"Here is {name.title()}'s photo! 🔥\n{real_url}")
                     return
-                try:
-                    img_res = image_model.generate_content(f"Generate a high quality image: {prompt}")
-                    for part in img_res.candidates[0].content.parts:
-                        if hasattr(part, 'inline_data') and part.inline_data:
-                            file = discord.File(io.BytesIO(part.inline_data.data), filename="stark.png")
-                            await message.reply("Here is your photo! 🔥", file=file)
-                            return
-                    await message.reply("Could not find photo, try another name.")
-                    return
-                except Exception as e:
-                    if "429" in str(e) or "quota" in str(e).lower():
-                        await message.reply("Photo limit for today is over, try again tomorrow. For now search on Google.")
-                    else:
-                        await message.reply(f"Could not generate photo: {str(e)[:500]}")
-                    return
+                # PHOTO NA MILE TO BAS YE BOLEGA - GEMINI IMAGE CALL NAHI HOGA, ISLIYE 429 ERROR KABHI NAHI AAYEGA
+                await message.reply("Could not find photo on Wikipedia, try another name like 'Shah Rukh Khan' or 'Range Rover'.")
+                return
 
             full_prompt = (
                 "You are STARK, a smart AI assistant like Meta AI, living inside Discord. "
