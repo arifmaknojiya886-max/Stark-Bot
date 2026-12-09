@@ -6,16 +6,13 @@ from PIL import Image
 import io
 import re
 import datetime
-import requests
-import urllib.parse
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 GEMINI_KEY = os.getenv("GEMINI_API_KEY")
 genai.configure(api_key=GEMINI_KEY)
 
-# LATEST GEMINI - 2.5 band ho gaya hai, isliye 3.5-flash-lite
+# LATEST GEMINI - 2.5 band hai, 3.5-flash-lite hi latest hai
 chat_model = genai.GenerativeModel("gemini-3.5-flash-lite")
-image_model = genai.GenerativeModel("gemini-3.5-flash-lite")
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -39,33 +36,6 @@ async def send_long(target, text):
         if i + 1900 < len(text):
             import asyncio
             await asyncio.sleep(0.5)
-
-# HERO PHOTO - Wikipedia + Commons - STRONG FIX
-def get_hero_photo(name):
-    try:
-        s_url = f"https://en.wikipedia.org/w/api.php?action=query&format=json&list=search&srsearch={urllib.parse.quote(name)}&srlimit=3"
-        s_r = requests.get(s_url, headers={"User-Agent": "STARK-Bot"}, timeout=10).json()
-        results = s_r.get("query", {}).get("search", [])
-        for r1 in results:
-            title = r1["title"]
-            url = f"https://en.wikipedia.org/w/api.php?action=query&format=json&prop=pageimages&piprop=original|thumbnail&pithumbsize=1000&titles={urllib.parse.quote(title)}"
-            r = requests.get(url, headers={"User-Agent": "STARK-Bot"}, timeout=10).json()
-            pages = r.get("query", {}).get("pages", {})
-            for p in pages.values():
-                if "original" in p:
-                    return p["original"]["source"]
-                if "thumbnail" in p:
-                    return p["thumbnail"]["source"]
-        # Commons fallback - gaadiyo ke liye best hai
-        c_url = f"https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrsearch={urllib.parse.quote(name)}&gsrnamespace=6&gsrlimit=1&prop=imageinfo&iiprop=url&iiurlwidth=1000"
-        c_r = requests.get(c_url, headers={"User-Agent": "STARK-Bot"}, timeout=10).json()
-        pages = c_r.get("query", {}).get("pages", {})
-        for p in pages.values():
-            if "imageinfo" in p:
-                return p["imageinfo"][0].get("thumburl") or p["imageinfo"][0].get("url")
-    except:
-        pass
-    return None
 
 def is_immune(member):
     if not isinstance(member, discord.Member):
@@ -132,7 +102,7 @@ async def on_message(message):
     if bot.user in message.mentions or is_reply_to_bot or message.content.startswith("!ask"):
         async with message.channel.typing():
             prompt = message.content.replace("!ask", "").strip()
-            # TAG FIX - @STARK wala <@123...> mention hata do, warna naam me ghus jata hai
+            # TAG FIX - @STARK wala <@123...> mention hata do
             prompt = re.sub(r"<@!?\d+>", "", prompt).strip().replace("@STARK", "").replace("@Stark", "").replace("@stark", "").strip()
             if not prompt and message.attachments:
                 prompt = "Tell me about this image"
@@ -141,36 +111,15 @@ async def on_message(message):
             hist = get_history(message.author.id)
             hist.append(f"User: {prompt}")
 
-            # HERO PHOTO SYSTEM - Tag karke photo mangne pe
-            photo_words = ["photo", "pic", "image", "picture"]
-            if any(w in prompt.lower() for w in photo_words):
-                name = prompt.lower()
-                # WORD FIX - sirf pura word hatao, letter mat kaato
-                for w in ["photo", "pic", "image", "picture", "ki", "ka", "de", "do", "mujhe", "please", "pls", "batao", "dikhao", "bhej", "bhejo", "send", "chahiye", "stark"]:
-                    name = re.sub(r"\b" + w + r"\b", "", name)
-                name = re.sub(r"\s+", " ", name).strip().strip(",").strip()
-                if not name:
-                    name = prompt
-                real_url = get_hero_photo(name)
-                if real_url:
-                    # EMBED FIX - Link text nahi dikhega, sirf photo dikhegi
-                    embed = discord.Embed(title=f"Here is {name.title()}'s photo! 🔥", color=0xFF0000)
-                    embed.set_image(url=real_url)
-                    await message.reply(embed=embed)
-                    return
-                # PHOTO NA MILE TO BAS YE BOLEGA - GEMINI IMAGE CALL NAHI HOGA, ISLIYE 429 ERROR KABHI NAHI AAYEGA
-                await message.reply("Could not find photo on Wikipedia, try another name like 'Shah Rukh Khan' or 'Range Rover'.")
-                return
-
             full_prompt = (
                 "You are STARK, a smart AI assistant like Meta AI, living inside Discord. "
                 "You are helpful, intelligent, friendly and a bit funny. "
                 "You can answer any question - coding, study, tech, life, jokes, motivation, English/Hindi, anything. "
                 "If user asks in Hindi/Hinglish, reply in same Hinglish. If user asks in English, reply in English. "
-                "Give clear, correct and complete answers, not just 1 line. Use examples when needed. "
+                "Give clear, correct and complete answers in under 2000 words, not just 1 line. Use examples when needed. "
                 "If user sends code, fix it and explain in simple words. "
                 "If user sends an image, describe it and answer about it. "
-                "Remember previous chat and reply in context. "
+                "Remember previous chat and reply in context, so user can reply to your reply and continue talking. "
                 "Keep tone like a smart best friend, not like a robot. "
                 "Chat history:\n" + "\n".join(hist[-15:])
             )
@@ -187,8 +136,10 @@ async def on_message(message):
             except Exception as e:
                 if "429" in str(e) or "quota" in str(e).lower():
                     await message.reply("Chat limit for today is over, try again after some time.")
+                elif "404" in str(e):
+                    await message.reply("Model update ho raha hai, thodi der baad try karo.")
                 else:
-                    await message.reply(f"Error: {str(e)[:500]}")
+                    await message.reply(f"Error: {str(e)[:200]}")
     await bot.process_commands(message)
 
 @bot.command()
