@@ -89,8 +89,8 @@ def ask_ai(prompt, history):
             messages.append({"role": "assistant", "content": h[7:]})
     messages.append({"role": "user", "content": prompt})
 
-    # AUTO-FALLBACK - Free models, ek band ho to dusra try karega
-    MODELS = ["openai/gpt-oss-120b:free", "deepseek/deepseek-chat-v3-0324:free", "qwen/qwen3-235b-a22b:free", "meta-llama/llama-3.3-70b-instruct:free"]
+    # AUTO-FALLBACK - Free models, ek band ho to dusra try karega, 404 / 402 pe bhi rukega nahi
+    MODELS = ["openai/gpt-oss-20b:free", "qwen/qwen3-235b-a22b:free", "google/gemma-3-27b-it:free", "mistralai/mistral-small-3.1-24b-instruct:free"]
     last_error = ""
     for model in MODELS:
         try:
@@ -103,7 +103,8 @@ def ask_ai(prompt, history):
             if r.status_code == 200:
                 return r.json()["choices"][0]["message"]["content"]
             last_error = f"ERROR:{r.status_code} {r.text[:200]}"
-            if r.status_code == 404:
+            # 404 ya 402 aaya to agla model try karo, rukna mat
+            if r.status_code in [404, 402, 429]:
                 continue
             else:
                 return last_error
