@@ -40,21 +40,29 @@ async def send_long(target, text):
             import asyncio
             await asyncio.sleep(0.5)
 
-# HERO PHOTO - Wikipedia se real photo - SEARCH API wala fix
+# HERO PHOTO - Wikipedia + Commons - STRONG FIX
 def get_hero_photo(name):
     try:
-        s_url = f"https://en.wikipedia.org/w/api.php?action=query&format=json&list=search&srsearch={urllib.parse.quote(name)}&srlimit=1"
+        s_url = f"https://en.wikipedia.org/w/api.php?action=query&format=json&list=search&srsearch={urllib.parse.quote(name)}&srlimit=3"
         s_r = requests.get(s_url, headers={"User-Agent": "STARK-Bot"}, timeout=10).json()
         results = s_r.get("query", {}).get("search", [])
-        if not results:
-            return None
-        title = results[0]["title"]
-        url = f"https://en.wikipedia.org/w/api.php?action=query&format=json&prop=pageimages&piprop=original&titles={urllib.parse.quote(title)}"
-        r = requests.get(url, headers={"User-Agent": "STARK-Bot"}, timeout=10).json()
-        pages = r.get("query", {}).get("pages", {})
+        for r1 in results:
+            title = r1["title"]
+            url = f"https://en.wikipedia.org/w/api.php?action=query&format=json&prop=pageimages&piprop=original|thumbnail&pithumbsize=1000&titles={urllib.parse.quote(title)}"
+            r = requests.get(url, headers={"User-Agent": "STARK-Bot"}, timeout=10).json()
+            pages = r.get("query", {}).get("pages", {})
+            for p in pages.values():
+                if "original" in p:
+                    return p["original"]["source"]
+                if "thumbnail" in p:
+                    return p["thumbnail"]["source"]
+        # Commons fallback - gaadiyo ke liye best hai
+        c_url = f"https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrsearch={urllib.parse.quote(name)}&gsrnamespace=6&gsrlimit=1&prop=imageinfo&iiprop=url&iiurlwidth=1000"
+        c_r = requests.get(c_url, headers={"User-Agent": "STARK-Bot"}, timeout=10).json()
+        pages = c_r.get("query", {}).get("pages", {})
         for p in pages.values():
-            if "original" in p:
-                return p["original"]["source"]
+            if "imageinfo" in p:
+                return p["imageinfo"][0].get("thumburl") or p["imageinfo"][0].get("url")
     except:
         pass
     return None
@@ -137,9 +145,10 @@ async def on_message(message):
             photo_words = ["photo", "pic", "image", "picture"]
             if any(w in prompt.lower() for w in photo_words):
                 name = prompt.lower()
+                # WORD FIX - sirf pura word hatao, letter mat kaato
                 for w in ["photo", "pic", "image", "picture", "ki", "ka", "de", "do", "mujhe", "please", "pls", "batao", "dikhao", "bhej", "bhejo", "send", "chahiye", "stark"]:
-                    name = name.replace(w, "")
-                name = name.strip().strip(",").strip()
+                    name = re.sub(r"\b" + w + r"\b", "", name)
+                name = re.sub(r"\s+", " ", name).strip().strip(",").strip()
                 if not name:
                     name = prompt
                 real_url = get_hero_photo(name)
