@@ -80,7 +80,7 @@ def ask_groq(prompt, history):
     r = requests.post(
         "https://api.groq.com/openai/v1/chat/completions",
         headers={"Authorization": f"Bearer {GROQ_KEY}", "Content-Type": "application/json"},
-        json={"model": "llama-3.3-70b-versatile", "messages": messages, "temperature": 0.7, "max_tokens": 2000},
+        json={"model": "openai/gpt-oss-120b", "messages": messages, "temperature": 0.7, "max_tokens": 2000},
         timeout=30
     )
     if r.status_code != 200:
