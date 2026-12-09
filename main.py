@@ -8,7 +8,6 @@ import requests
 import urllib.parse
 
 TOKEN = os.getenv("DISCORD_TOKEN")
-OPENROUTER_KEY = os.getenv("OPENROUTER_API_KEY")
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -67,51 +66,21 @@ def get_lang_instruction(prompt):
     return "CRITICAL: Reply in the exact same language and script the user used. Do NOT switch to English."
 
 def ask_ai(prompt, history):
-    messages = [
-        {"role": "system", "content": (
-            "You are STARK, exactly like ChatGPT living inside Discord. "
-            "You are helpful, intelligent, friendly, honest and a bit funny. "
-            "Answer every question correctly like ChatGPT does - coding, study, tech, life, jokes, motivation, English, movies, sports, news, anything. "
-            "Detect the language the user is speaking in - Hindi, Hinglish, English, Marathi, Gujarati, Bengali, Tamil, Telugu, Urdu, or any other language - and ALWAYS reply in that exact same language. Never switch to English if user asked in another language. "
-            "If user roasts you or teases you, do NOT say 'I can't help'. Roast back playfully in the same language, funny and savage but clean, like a best friend. Never be boring or formal. "
-            "Give clear, correct and complete answers in under 2000 words, not just 1 line. Use examples when needed. "
-            "NEVER GUESS: If you are not 100% sure about a date, news, score or recent event, clearly say 'I am not sure, my knowledge may be old, please check official source' - DO NOT invent a date or fact. "
-            "Be direct, no extra nonsense, no long error messages. "
-            "If user sends code, fix it and explain in simple words. "
-            "Remember previous chat and reply in context, so user can reply to your reply and continue talking like a real conversation. "
-            "Keep tone like a smart best friend, not like a robot."
-        )}
-    ]
-    for h in history[-15:]:
-        if h.startswith("User: "):
-            messages.append({"role": "user", "content": h[6:]})
-        elif h.startswith("STARK: "):
-            messages.append({"role": "assistant", "content": h[7:]})
-    messages.append({"role": "user", "content": prompt})
+    # History ko ek saath jod ke Pollinations ko bhejte hai - No Key Needed
+    full_prompt = "You are STARK, exactly like ChatGPT living inside Discord. You are helpful, intelligent, friendly, honest and a bit funny. Answer every question correctly like ChatGPT does - coding, study, tech, life, jokes, motivation, English, movies, sports, news, anything. Detect the language the user is speaking in - Hindi, Hinglish, English, Marathi, Gujarati, Bengali, Tamil, Telugu, Urdu, or any other language - and ALWAYS reply in that exact same language. Never switch to English if user asked in another language. If user roasts you, roast back playfully in same language, funny and savage but clean, like a best friend. Give clear, correct and complete answers, not just 1 line. NEVER GUESS: If you are not 100% sure about a date, news, score, say 'I am not sure, please check official source' - DO NOT invent a date or fact. Keep tone like a smart best friend, not like a robot.\n\n"
+    for h in history[-10:]:
+        full_prompt += h + "\n"
+    full_prompt += f"User: {prompt}\nSTARK:"
 
-    # AUTO-FALLBACK - Free models, ek band ho to dusra try karega, 404 / 402 pe bhi rukega nahi
-    MODELS = ["openai/gpt-oss-20b:free", "qwen/qwen3-235b-a22b:free", "google/gemma-3-27b-it:free", "mistralai/mistral-small-3.1-24b-instruct:free"]
-    last_error = ""
-    for model in MODELS:
-        try:
-            r = requests.post(
-                "https://openrouter.ai/api/v1/chat/completions",
-                headers={"Authorization": f"Bearer {OPENROUTER_KEY}", "Content-Type": "application/json", "HTTP-Referer": "https://discord.com", "X-Title": "STARK-Bot"},
-                json={"model": model, "messages": messages, "temperature": 0.8, "max_tokens": 2000},
-                timeout=30
-            )
-            if r.status_code == 200:
-                return r.json()["choices"][0]["message"]["content"]
-            last_error = f"ERROR:{r.status_code} {r.text[:200]}"
-            # 404 ya 402 aaya to agla model try karo, rukna mat
-            if r.status_code in [404, 402, 429]:
-                continue
-            else:
-                return last_error
-        except Exception as e:
-            last_error = str(e)
-            continue
-    return last_error
+    try:
+        # Pollinations - Free, No Key
+        url = f"https://text.pollinations.ai/{urllib.parse.quote(full_prompt)}?model=openai"
+        r = requests.get(url, headers={"User-Agent": "STARK-Bot"}, timeout=40)
+        if r.status_code == 200 and r.text.strip():
+            return r.text.strip()
+        return f"ERROR:{r.status_code} {r.text[:200]}"
+    except Exception as e:
+        return str(e)
 
 @bot.event
 async def on_ready():
@@ -147,16 +116,12 @@ async def on_message(message):
                 live_info = search_web(prompt)
             if live_info:
                 prompt = prompt + f"\n\nUse this LIVE INFO, do not guess: {live_info}"
-            # FORCE LANGUAGE - Code khud detect karega, model ko zabardasti bolega
             prompt = prompt + f"\n\n{get_lang_instruction(prompt)}"
 
             try:
                 reply = ask_ai(prompt, hist)
                 if reply.startswith("ERROR:"):
-                    if "429" in reply:
-                        await message.reply("Chat limit for today is over, try again after some time.")
-                    else:
-                        await message.reply(f"Error: {reply[:200]}")
+                    await message.reply(f"Error: {reply[:200]}")
                 else:
                     hist.append(f"STARK: {reply}")
                     await send_long_reply(message, reply)
