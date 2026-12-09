@@ -8,7 +8,7 @@ import requests
 import urllib.parse
 
 TOKEN = os.getenv("DISCORD_TOKEN")
-GROQ_KEY = os.getenv("GROQ_API_KEY")
+OPENROUTER_KEY = os.getenv("OPENROUTER_API_KEY")
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -57,7 +57,7 @@ def search_web(query):
 
 def get_lang_instruction(prompt):
     p = prompt.lower()
-    hindi_words = ["tu", "tum", "kya", "kaise", "kab", "kahan", "kyu", "kyun", "mere", "mera", "tera", "uska", "bata", "batao", "kar", "sakta", "sakte", "hai", "hoga", "chahiye", "kaisa", "kitna", "kis", "liye", "aur", "bhi", "karo", "karke"]
+    hindi_words = ["tu", "tum", "kya", "kaise", "kab", "kahan", "kyu", "kyun", "mere", "mera", "tera", "uska", "bata", "batao", "kar", "sakta", "sakte", "hai", "hoga", "chahiye", "kaisa", "kitna", "kis", "liye", "aur", "bhi", "karo", "karke", "abe", "bhai", "yaar", "saale"]
     if any("\u0900" <= c <= "\u097F" for c in prompt):
         return "CRITICAL: User wrote in Hindi (Devanagari). Reply ONLY in Hindi Devanagari. Do NOT use English."
     if any(w in p.split() for w in hindi_words):
@@ -66,13 +66,14 @@ def get_lang_instruction(prompt):
         return "CRITICAL: User wrote in Marathi. Reply ONLY in Marathi."
     return "CRITICAL: Reply in the exact same language and script the user used. Do NOT switch to English."
 
-def ask_groq(prompt, history):
+def ask_ai(prompt, history):
     messages = [
         {"role": "system", "content": (
-            "You are STARK, exactly like Meta AI living inside Discord. "
+            "You are STARK, exactly like ChatGPT living inside Discord. "
             "You are helpful, intelligent, friendly, honest and a bit funny. "
-            "Answer every question correctly like Meta AI does - coding, study, tech, life, jokes, motivation, English, movies, sports, news, anything. "
+            "Answer every question correctly like ChatGPT does - coding, study, tech, life, jokes, motivation, English, movies, sports, news, anything. "
             "Detect the language the user is speaking in - Hindi, Hinglish, English, Marathi, Gujarati, Bengali, Tamil, Telugu, Urdu, or any other language - and ALWAYS reply in that exact same language. Never switch to English if user asked in another language. "
+            "If user roasts you or teases you, do NOT say 'I can't help'. Roast back playfully in the same language, funny and savage but clean, like a best friend. Never be boring or formal. "
             "Give clear, correct and complete answers in under 2000 words, not just 1 line. Use examples when needed. "
             "NEVER GUESS: If you are not 100% sure about a date, news, score or recent event, clearly say 'I am not sure, my knowledge may be old, please check official source' - DO NOT invent a date or fact. "
             "Be direct, no extra nonsense, no long error messages. "
@@ -88,15 +89,15 @@ def ask_groq(prompt, history):
             messages.append({"role": "assistant", "content": h[7:]})
     messages.append({"role": "user", "content": prompt})
 
-    # AUTO-FALLBACK - Ek model band ho to dusra try karega, 404 kabhi nahi aayega
-    MODELS = ["openai/gpt-oss-120b", "llama-3.1-8b-instant", "meta-llama/llama-4-scout-17b-16e-instruct", "moonshotai/kimi-k2-instruct"]
+    # AUTO-FALLBACK - Free models, ek band ho to dusra try karega
+    MODELS = ["openai/gpt-oss-120b:free", "deepseek/deepseek-chat-v3-0324:free", "qwen/qwen3-235b-a22b:free", "meta-llama/llama-3.3-70b-instruct:free"]
     last_error = ""
     for model in MODELS:
         try:
             r = requests.post(
-                "https://api.groq.com/openai/v1/chat/completions",
-                headers={"Authorization": f"Bearer {GROQ_KEY}", "Content-Type": "application/json"},
-                json={"model": model, "messages": messages, "temperature": 0.7, "max_tokens": 2000},
+                "https://openrouter.ai/api/v1/chat/completions",
+                headers={"Authorization": f"Bearer {OPENROUTER_KEY}", "Content-Type": "application/json", "HTTP-Referer": "https://discord.com", "X-Title": "STARK-Bot"},
+                json={"model": model, "messages": messages, "temperature": 0.8, "max_tokens": 2000},
                 timeout=30
             )
             if r.status_code == 200:
@@ -149,7 +150,7 @@ async def on_message(message):
             prompt = prompt + f"\n\n{get_lang_instruction(prompt)}"
 
             try:
-                reply = ask_groq(prompt, hist)
+                reply = ask_ai(prompt, hist)
                 if reply.startswith("ERROR:"):
                     if "429" in reply:
                         await message.reply("Chat limit for today is over, try again after some time.")
