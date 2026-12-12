@@ -118,11 +118,15 @@ def ask_ai(prompt, history):
             messages.append({"role": "assistant", "content": h[7:][:500]})
     messages.append({"role": "user", "content": prompt})
     try:
-        # Classic API - No model name, uses free GPT-6 Luna automatically
+        api_key = os.getenv("POLLINATIONS_API_KEY")
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        # With API Key - Uses authenticated API, no 45 sec limit, no 503
         r = requests.post(
-            "https://text.pollinations.ai/",
-            headers={"Content-Type": "application/json"},
-            json={"messages": messages},
+            "https://text.pollinations.ai/openai",
+            headers=headers,
+            json={"model": "openai", "messages": messages},
             timeout=40
         )
         if r.status_code == 200:
@@ -134,7 +138,7 @@ def ask_ai(prompt, history):
                 pass
             if r.text.strip():
                 return r.text.strip()
-        # Backup - Simple GET, no model param
+        # Backup - Classic API, no model param
         simple = prompt[:1000]
         r2 = requests.get(f"https://text.pollinations.ai/{urllib.parse.quote(simple)}", headers={"User-Agent": "STARK-Bot"}, timeout=30)
         if r2.status_code == 200 and r2.text.strip():
