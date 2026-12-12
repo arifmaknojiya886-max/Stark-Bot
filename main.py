@@ -13,7 +13,7 @@ from datetime import timedelta
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 
-# ========== GRAY COUNTER API - MacroDroid se connect ==========
+# ========== GRAY COUNTER API - Connected via MacroDroid POST ==========
 app = Flask(__name__)
 gray_today = 0
 gray_total = 0
@@ -118,17 +118,25 @@ def ask_ai(prompt, history):
             messages.append({"role": "assistant", "content": h[7:][:500]})
     messages.append({"role": "user", "content": prompt})
     try:
+        # Classic API - No model name, uses free GPT-6 Luna automatically
         r = requests.post(
-            "https://text.pollinations.ai/openai",
+            "https://text.pollinations.ai/",
             headers={"Content-Type": "application/json"},
-            json={"model": "openai-large", "messages": messages, "temperature": 0.8, "max_tokens": 2000},
+            json={"messages": messages},
             timeout=40
         )
         if r.status_code == 200:
-            data = r.json()
-            return data["choices"][0]["message"]["content"]
+            try:
+                data = r.json()
+                if isinstance(data, dict) and "choices" in data:
+                    return data["choices"][0]["message"]["content"]
+            except:
+                pass
+            if r.text.strip():
+                return r.text.strip()
+        # Backup - Simple GET, no model param
         simple = prompt[:1000]
-        r2 = requests.get(f"https://text.pollinations.ai/{urllib.parse.quote(simple)}?model=openai-large", headers={"User-Agent": "STARK-Bot"}, timeout=30)
+        r2 = requests.get(f"https://text.pollinations.ai/{urllib.parse.quote(simple)}", headers={"User-Agent": "STARK-Bot"}, timeout=30)
         if r2.status_code == 200 and r2.text.strip():
             return r2.text.strip()
         return f"ERROR:{r.status_code} {r.text[:200]}"
@@ -189,20 +197,20 @@ async def ping(ctx):
 
 @bot.command()
 async def gray(ctx):
-    await ctx.send(f"Aaj ka Gray Count: {gray_today} | Total: {gray_total}")
+    await ctx.send(f"Today's Gray Count: {gray_today} | Total: {gray_total}")
 
 @bot.command()
 async def graytoday(ctx):
-    await ctx.send(f"Aaj ka Gray Count: {gray_today}")
+    await ctx.send(f"Today's Gray Count: {gray_today}")
 
 @bot.command()
 async def online(ctx):
     online = sum(1 for m in ctx.guild.members if m.status != discord.Status.offline)
-    await ctx.send(f"Abhi Online: {online} / Total: {ctx.guild.member_count}")
+    await ctx.send(f"Currently Online: {online} / Total: {ctx.guild.member_count}")
 
 # ========== PUNISHMENT - Owner Immunity ==========
 def is_immune(member):
-    # Owner ya Owner ke equal role wale pe kaam nahi karega
+    # Owner and members with equal or higher role than owner are immune
     if member.id == member.guild.owner_id:
         return True
     owner = member.guild.owner
@@ -213,23 +221,23 @@ def is_immune(member):
 @bot.command()
 async def warn(ctx, member: discord.Member, *, reason="No reason"):
     if is_immune(member):
-        await ctx.send("Is pe warn nahi chalega, ye owner level ka hai.")
+        await ctx.send("Cannot warn this user, this user is owner level.")
         return
     warns[member.id] = warns.get(member.id, 0) + 1
     count = warns[member.id]
-    await ctx.send(f"{member.mention} ko Warn {count}/3 - Reason: {reason}")
+    await ctx.send(f"{member.mention} got Warn {count}/3 - Reason: {reason}")
     if count >= 3:
         try:
             await member.timeout(timedelta(minutes=30), reason="3 warns - Auto Mute")
-            await ctx.send(f"{member.mention} ko 3 warn ho gaye, 30 min ke liye auto mute kar diya.")
+            await ctx.send(f"{member.mention} got 3 warns, auto muted for 30 minutes.")
             warns[member.id] = 0
         except Exception as e:
-            await ctx.send(f"Mute nahi ho paya: {e}")
+            await ctx.send(f"Could not mute: {e}")
 
 @bot.command()
 async def kick(ctx, member: discord.Member, *, reason="No reason"):
     if is_immune(member):
-        await ctx.send("Is ko kick nahi kar sakte, owner level hai.")
+        await ctx.send("Cannot kick this user, this user is owner level.")
         return
     await member.kick(reason=reason)
     await ctx.send(f"{member.mention} kicked - {reason}")
@@ -237,7 +245,7 @@ async def kick(ctx, member: discord.Member, *, reason="No reason"):
 @bot.command()
 async def ban(ctx, member: discord.Member, *, reason="No reason"):
     if is_immune(member):
-        await ctx.send("Is ko ban nahi kar sakte, owner level hai.")
+        await ctx.send("Cannot ban this user, this user is owner level.")
         return
     await member.ban(reason=reason)
     await ctx.send(f"{member.mention} banned - {reason}")
@@ -245,12 +253,12 @@ async def ban(ctx, member: discord.Member, *, reason="No reason"):
 @bot.command()
 async def mute(ctx, member: discord.Member, duration: str = None, *, reason="No reason"):
     if is_immune(member):
-        await ctx.send("Is ko mute nahi kar sakte, owner level hai.")
+        await ctx.send("Cannot mute this user, this user is owner level.")
         return
-    # duration: 10m, 1h, 1d ya khali = unlimited (timeout max 28 din tak)
+    # Duration format: 10m, 1h, 1d or empty = unlimited (timeout max 28 days)
     if duration is None:
         await member.timeout(timedelta(days=28), reason=reason)
-        await ctx.send(f"{member.mention} ko unlimited mute kar diya - {reason}")
+        await ctx.send(f"{member.mention} muted for unlimited time - {reason}")
         return
     try:
         num = int(duration[:-1])
@@ -264,9 +272,9 @@ async def mute(ctx, member: discord.Member, duration: str = None, *, reason="No 
         else:
             delta = timedelta(minutes=num)
         await member.timeout(delta, reason=reason)
-        await ctx.send(f"{member.mention} ko {duration} ke liye mute - {reason}")
+        await ctx.send(f"{member.mention} muted for {duration} - {reason}")
     except:
-        await ctx.send("Time aise likh: !mute @user 10m reason / !mute @user 1h reason / !mute @user reason")
+        await ctx.send("Use format like: !mute @user 10m reason / !mute @user 1h reason / !mute @user reason")
 
 @bot.command()
 async def unmute(ctx, member: discord.Member):
