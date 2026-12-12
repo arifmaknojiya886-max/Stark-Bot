@@ -121,14 +121,14 @@ def ask_ai(prompt, history):
         r = requests.post(
             "https://text.pollinations.ai/openai",
             headers={"Content-Type": "application/json"},
-            json={"model": "openai", "messages": messages, "temperature": 0.8, "max_tokens": 2000},
+            json={"model": "openai-large", "messages": messages, "temperature": 0.8, "max_tokens": 2000},
             timeout=40
         )
         if r.status_code == 200:
             data = r.json()
             return data["choices"][0]["message"]["content"]
         simple = prompt[:1000]
-        r2 = requests.get(f"https://text.pollinations.ai/{urllib.parse.quote(simple)}?model=openai", headers={"User-Agent": "STARK-Bot"}, timeout=30)
+        r2 = requests.get(f"https://text.pollinations.ai/{urllib.parse.quote(simple)}?model=openai-large", headers={"User-Agent": "STARK-Bot"}, timeout=30)
         if r2.status_code == 200 and r2.text.strip():
             return r2.text.strip()
         return f"ERROR:{r.status_code} {r.text[:200]}"
