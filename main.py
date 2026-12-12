@@ -122,9 +122,9 @@ def ask_ai(prompt, history):
         headers = {"Content-Type": "application/json"}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
-        # Key wala API - gen.pollinations.ai, Classic wala nahi
+        # SAHI Key wala API - /v1/chat/completions
         r = requests.post(
-            "https://gen.pollinations.ai/text/openai",
+            "https://gen.pollinations.ai/v1/chat/completions",
             headers=headers,
             json={"model": "openai", "messages": messages, "temperature": 0.8, "max_tokens": 2000},
             timeout=40
@@ -132,10 +132,6 @@ def ask_ai(prompt, history):
         if r.status_code == 200:
             data = r.json()
             return data["choices"][0]["message"]["content"]
-        simple = prompt[:1000]
-        r2 = requests.get(f"https://text.pollinations.ai/{urllib.parse.quote(simple)}", headers={"User-Agent": "STARK-Bot"}, timeout=30)
-        if r2.status_code == 200 and r2.text.strip():
-            return r2.text.strip()
         return f"ERROR:{r.status_code} {r.text[:200]}"
     except Exception as e:
         return str(e)
