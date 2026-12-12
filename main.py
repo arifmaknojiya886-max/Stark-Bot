@@ -18,7 +18,7 @@ app = Flask(__name__)
 gray_today = 0
 gray_total = 0
 
-@app.route('/add')
+@app.route('/add', methods=['POST'])
 def add_gray():
     global gray_today, gray_total
     gray_today += 1
