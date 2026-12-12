@@ -6,8 +6,38 @@ import io
 import re
 import requests
 import urllib.parse
+import asyncio
+from flask import Flask
+import threading
+from datetime import timedelta
 
 TOKEN = os.getenv("DISCORD_TOKEN")
+
+# ========== GRAY COUNTER API - MacroDroid se connect ==========
+app = Flask(__name__)
+gray_today = 0
+gray_total = 0
+
+@app.route('/add')
+def add_gray():
+    global gray_today, gray_total
+    gray_today += 1
+    gray_total += 1
+    return str(gray_today)
+
+@app.route('/today')
+def today_gray():
+    return str(gray_today)
+
+@app.route('/count')
+def count_gray():
+    return str(gray_total)
+
+def run_api():
+    app.run(host='0.0.0.0', port=int(os.environ.get("PORT", 8080)))
+
+threading.Thread(target=run_api, daemon=True).start()
+# ========== API END ==========
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -17,6 +47,7 @@ intents.presences = True
 
 bot = commands.Bot(command_prefix="!", intents=intents)
 memory = {}
+warns = {}
 
 def get_history(user_id):
     return memory.setdefault(user_id, [])
@@ -26,7 +57,6 @@ async def send_long_reply(target, text):
     for i in range(0, len(text), 1900):
         await target.reply(text[i:i+1900]) if hasattr(target, 'reply') else await target.send(text[i:i+1900])
         if i + 1900 < len(text):
-            import asyncio
             await asyncio.sleep(0.5)
 
 def search_web(query):
@@ -56,11 +86,11 @@ def search_web(query):
 
 def get_lang_instruction(prompt):
     p = prompt.lower()
-    hindi_words = ["tu", "tum", "kya", "kaise", "kab", "kahan", "kyu", "kyun", "mere", "mera", "tera", "uska", "bata", "batao", "kar", "sakta", "sakte", "hai", "hoga", "chahiye", "kaisa", "kitna", "kis", "liye", "aur", "bhi", "karo", "karke", "abe", "bhai", "yaar", "saale"]
+    hindi_words = ["tu", "tum", "kya", "kaise", "kab", "kahan", "kyu", "kyun", "mere", "mera", "tera", "uska", "bata", "batao", "kar", "sakta", "sakte", "hai", "hoga", "chahiye", "kaisa", "kitna", "kis", "liye", "aur", "bhi", "karo", "karke", "abe", "bhai", "yaar"]
     if any("\u0900" <= c <= "\u097F" for c in prompt):
         return "CRITICAL: User wrote in Hindi (Devanagari). Reply ONLY in Hindi Devanagari. Do NOT use English."
     if any(w in p.split() for w in hindi_words):
-        return "CRITICAL: User wrote in Hinglish (Hindi in Roman script). Reply ONLY in Hinglish - Hindi words in Roman English letters like 'tu, kya, kar sakta hai'. Do NOT reply in pure English. Example: 'Haan bhai, main ye kar sakta hu' - like this."
+        return "CRITICAL: User wrote in Hinglish (Hindi in Roman script). Reply ONLY in Hinglish - Hindi words in Roman English letters like 'tu, kya, kar sakta hai'. Do NOT reply in pure English."
     if any(w in p.split() for w in ["kay", "kasa", "kuthe", "kadi", "kahi"]):
         return "CRITICAL: User wrote in Marathi. Reply ONLY in Marathi."
     return "CRITICAL: Reply in the exact same language and script the user used. Do NOT switch to English."
@@ -81,15 +111,12 @@ def ask_ai(prompt, history):
             "Keep tone like a smart best friend, not like a robot."
         )}
     ]
-    # History sirf last 6, taaki kabhi lambi na ho - LAMBA CHALEGAA
     for h in history[-6:]:
         if h.startswith("User: "):
             messages.append({"role": "user", "content": h[6:][:500]})
         elif h.startswith("STARK: "):
             messages.append({"role": "assistant", "content": h[7:][:500]})
     messages.append({"role": "user", "content": prompt})
-
-    # POST wala Pollinations - URL me kuch nahi jayega, isliye 2 ke baad khatam nahi hoga
     try:
         r = requests.post(
             "https://text.pollinations.ai/openai",
@@ -100,7 +127,6 @@ def ask_ai(prompt, history):
         if r.status_code == 200:
             data = r.json()
             return data["choices"][0]["message"]["content"]
-        # Agar POST fail ho to purana GET try karo backup ke liye
         simple = prompt[:1000]
         r2 = requests.get(f"https://text.pollinations.ai/{urllib.parse.quote(simple)}?model=openai", headers={"User-Agent": "STARK-Bot"}, timeout=30)
         if r2.status_code == 200 and r2.text.strip():
@@ -136,7 +162,6 @@ async def on_message(message):
                 prompt = "Hi"
             hist = get_history(message.author.id)
             hist.append(f"User: {prompt}")
-
             live_keywords = ["release", "date", "news", "score", "price", "latest", "today", "tomorrow", "when", "doomsday", "avengers"]
             live_info = ""
             if any(k in prompt.lower() for k in live_keywords):
@@ -144,7 +169,6 @@ async def on_message(message):
             if live_info:
                 prompt = prompt + f"\n\nUse this LIVE INFO, do not guess: {live_info}"
             prompt = prompt + f"\n\n{get_lang_instruction(prompt)}"
-
             try:
                 reply = ask_ai(prompt, hist)
                 if reply.startswith("ERROR:"):
@@ -158,8 +182,95 @@ async def on_message(message):
             return
     await bot.process_commands(message)
 
+# ========== GRAY + UTILITY ==========
 @bot.command()
 async def ping(ctx):
     await ctx.send(f"Pong! {round(bot.latency*1000)}ms - STARK is ready.")
+
+@bot.command()
+async def gray(ctx):
+    await ctx.send(f"Aaj ka Gray Count: {gray_today} | Total: {gray_total}")
+
+@bot.command()
+async def graytoday(ctx):
+    await ctx.send(f"Aaj ka Gray Count: {gray_today}")
+
+@bot.command()
+async def online(ctx):
+    online = sum(1 for m in ctx.guild.members if m.status != discord.Status.offline)
+    await ctx.send(f"Abhi Online: {online} / Total: {ctx.guild.member_count}")
+
+# ========== PUNISHMENT - Owner Immunity ==========
+def is_immune(member):
+    # Owner ya Owner ke equal role wale pe kaam nahi karega
+    if member.id == member.guild.owner_id:
+        return True
+    owner = member.guild.owner
+    if owner and member.top_role >= owner.top_role:
+        return True
+    return False
+
+@bot.command()
+async def warn(ctx, member: discord.Member, *, reason="No reason"):
+    if is_immune(member):
+        await ctx.send("Is pe warn nahi chalega, ye owner level ka hai.")
+        return
+    warns[member.id] = warns.get(member.id, 0) + 1
+    count = warns[member.id]
+    await ctx.send(f"{member.mention} ko Warn {count}/3 - Reason: {reason}")
+    if count >= 3:
+        try:
+            await member.timeout(timedelta(minutes=30), reason="3 warns - Auto Mute")
+            await ctx.send(f"{member.mention} ko 3 warn ho gaye, 30 min ke liye auto mute kar diya.")
+            warns[member.id] = 0
+        except Exception as e:
+            await ctx.send(f"Mute nahi ho paya: {e}")
+
+@bot.command()
+async def kick(ctx, member: discord.Member, *, reason="No reason"):
+    if is_immune(member):
+        await ctx.send("Is ko kick nahi kar sakte, owner level hai.")
+        return
+    await member.kick(reason=reason)
+    await ctx.send(f"{member.mention} kicked - {reason}")
+
+@bot.command()
+async def ban(ctx, member: discord.Member, *, reason="No reason"):
+    if is_immune(member):
+        await ctx.send("Is ko ban nahi kar sakte, owner level hai.")
+        return
+    await member.ban(reason=reason)
+    await ctx.send(f"{member.mention} banned - {reason}")
+
+@bot.command()
+async def mute(ctx, member: discord.Member, duration: str = None, *, reason="No reason"):
+    if is_immune(member):
+        await ctx.send("Is ko mute nahi kar sakte, owner level hai.")
+        return
+    # duration: 10m, 1h, 1d ya khali = unlimited (timeout max 28 din tak)
+    if duration is None:
+        await member.timeout(timedelta(days=28), reason=reason)
+        await ctx.send(f"{member.mention} ko unlimited mute kar diya - {reason}")
+        return
+    try:
+        num = int(duration[:-1])
+        unit = duration[-1].lower()
+        if unit == "m":
+            delta = timedelta(minutes=num)
+        elif unit == "h":
+            delta = timedelta(hours=num)
+        elif unit == "d":
+            delta = timedelta(days=num)
+        else:
+            delta = timedelta(minutes=num)
+        await member.timeout(delta, reason=reason)
+        await ctx.send(f"{member.mention} ko {duration} ke liye mute - {reason}")
+    except:
+        await ctx.send("Time aise likh: !mute @user 10m reason / !mute @user 1h reason / !mute @user reason")
+
+@bot.command()
+async def unmute(ctx, member: discord.Member):
+    await member.timeout(None)
+    await ctx.send(f"{member.mention} unmuted.")
 
 bot.run(TOKEN)
