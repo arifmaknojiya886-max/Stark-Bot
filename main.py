@@ -12,6 +12,7 @@ import threading
 from datetime import timedelta
 
 TOKEN = os.getenv("DISCORD_TOKEN")
+GEMINI_KEY = os.getenv("GEMINI_API_KEY")
 
 # ========== GRAY COUNTER API - MacroDroid se connect ==========
 app = Flask(__name__)
@@ -96,49 +97,48 @@ def get_lang_instruction(prompt):
     return "CRITICAL: Reply in the exact same language and script the user used. Do NOT switch to English."
 
 def ask_ai(prompt, history):
-    messages = [
-        {"role": "system", "content": (
-            "You are STARK, exactly like ChatGPT living inside Discord. "
-            "You are helpful, intelligent, friendly, honest and a bit funny. "
-            "Answer every question correctly like ChatGPT does - coding, study, tech, life, jokes, motivation, English, movies, sports, news, anything. "
-            "Detect the language the user is speaking in - Hindi, Hinglish, English, Marathi, Gujarati, Bengali, Tamil, Telugu, Urdu, or any other language - and ALWAYS reply in that exact same language. Never switch to English if user asked in another language. "
-            "If user roasts you or teases you, do NOT say 'I can't help'. Roast back playfully in the same language, funny and savage but clean, like a best friend. Never be boring or formal. "
-            "Give clear, correct and complete answers in under 2000 words, not just 1 line. Use examples when needed. "
-            "NEVER GUESS: If you are not 100% sure about a date, news, score or recent event, clearly say 'I am not sure, my knowledge may be old, please check official source' - DO NOT invent a date or fact. "
-            "Be direct, no extra nonsense, no long error messages. "
-            "If user sends code, fix it and explain in simple words. "
-            "Remember previous chat and reply in context, so user can reply to your reply and continue talking like a real conversation. "
-            "Keep tone like a smart best friend, not like a robot."
-        )}
-    ]
+    if not GEMINI_KEY:
+        return "ERROR: GEMINI_API_KEY Railway Variables me nahi hai."
+    system_prompt = (
+        "You are STARK, exactly like ChatGPT living inside Discord. "
+        "You are helpful, intelligent, friendly, honest and a bit funny. "
+        "Answer every question correctly like ChatGPT does - coding, study, tech, life, jokes, motivation, English, movies, sports, news, anything. "
+        "Detect the language the user is speaking in - Hindi, Hinglish, English, Marathi, Gujarati, Bengali, Tamil, Telugu, Urdu, or any other language - and ALWAYS reply in that exact same language. Never switch to English if user asked in another language. "
+        "If user roasts you or teases you, do NOT say 'I can't help'. Roast back playfully in the same language, funny and savage but clean, like a best friend. Never be boring or formal. "
+        "Give clear, correct and complete answers in under 2000 words, not just 1 line. Use examples when needed. "
+        "NEVER GUESS: If you are not 100% sure about a date, news, score or recent event, clearly say 'I am not sure, my knowledge may be old, please check official source' - DO NOT invent a date or fact. "
+        "Be direct, no extra nonsense, no long error messages. "
+        "If user sends code, fix it and explain in simple words. "
+        "Remember previous chat and reply in context, so user can reply to your reply and continue talking like a real conversation. "
+        "Keep tone like a smart best friend, not like a robot."
+    )
+    contents = []
+    contents.append({"role": "user", "parts": [{"text": system_prompt + "\n\nAb se tu STARK hai."}]})
+    contents.append({"role": "model", "parts": [{"text": "Samajh gaya, main STARK hu, tere style me jawab dunga."}]})
     for h in history[-6:]:
         if h.startswith("User: "):
-            messages.append({"role": "user", "content": h[6:][:500]})
+            contents.append({"role": "user", "parts": [{"text": h[6:][:500]}]})
         elif h.startswith("STARK: "):
-            messages.append({"role": "assistant", "content": h[7:][:500]})
-    messages.append({"role": "user", "content": prompt})
+            contents.append({"role": "model", "parts": [{"text": h[7:][:500]}]})
+    contents.append({"role": "user", "parts": [{"text": prompt}]})
     try:
-        api_key = os.getenv("POLLINATIONS_API_KEY")
-        headers = {"Content-Type": "application/json"}
-        if api_key:
-            headers["Authorization"] = f"Bearer {api_key}"
-        # SAHI Key wala API - /v1/chat/completions
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key={GEMINI_KEY}"
         r = requests.post(
-            "https://gen.pollinations.ai/v1/chat/completions",
-            headers=headers,
-            json={"model": "openai", "messages": messages, "temperature": 0.8, "max_tokens": 2000},
+            url,
+            headers={"Content-Type": "application/json"},
+            json={"contents": contents, "generationConfig": {"temperature": 0.8, "maxOutputTokens": 2000}},
             timeout=40
         )
         if r.status_code == 200:
             data = r.json()
-            return data["choices"][0]["message"]["content"]
-        return f"ERROR:{r.status_code} {r.text[:200]}"
+            return data["candidates"][0]["content"]["parts"][0]["text"]
+        return f"ERROR:{r.status_code} {r.text[:300]}"
     except Exception as e:
         return str(e)
 
 @bot.event
 async def on_ready():
-    print(f"STARK ONLINE - {bot.user}")
+    print(f"STARK ONLINE - {bot.user} - GEMINI HYDROGEN")
     await bot.change_presence(activity=discord.Game(name="!ask | STARK AI"))
 
 @bot.event
@@ -173,7 +173,7 @@ async def on_message(message):
             try:
                 reply = ask_ai(prompt, hist)
                 if reply.startswith("ERROR:"):
-                    await message.reply(f"Error: {reply[:200]}")
+                    await message.reply(f"Error: {reply[:400]}")
                 else:
                     hist.append(f"STARK: {reply}")
                     await send_long_reply(message, reply)
@@ -203,7 +203,6 @@ async def online(ctx):
 
 # ========== PUNISHMENT - Owner Immunity ==========
 def is_immune(member):
-    # Owner ya Owner ke equal role wale pe kaam nahi karega
     if member.id == member.guild.owner_id:
         return True
     owner = member.guild.owner
@@ -248,7 +247,6 @@ async def mute(ctx, member: discord.Member, duration: str = None, *, reason="No 
     if is_immune(member):
         await ctx.send("Is ko mute nahi kar sakte, owner level hai.")
         return
-    # duration: 10m, 1h, 1d ya khali = unlimited (timeout max 28 din tak)
     if duration is None:
         await member.timeout(timedelta(days=28), reason=reason)
         await ctx.send(f"{member.mention} ko unlimited mute kar diya - {reason}")
