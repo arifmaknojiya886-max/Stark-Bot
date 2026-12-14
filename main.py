@@ -7,17 +7,18 @@ import re
 import requests
 import urllib.parse
 import asyncio
-from flask import Flask
+from flask import Flask, jsonify
 import threading
-from datetime import timedelta
+from datetime import timedelta, datetime, date
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 GEMINI_KEY = os.getenv("GEMINI_API_KEY")
 
-# ========== GRAY COUNTER API - MacroDroid se connect ==========
+# ========== GRAY COUNTER API ==========
 app = Flask(__name__)
 gray_today = 0
 gray_total = 0
+last_reset_date = date.today()
 
 @app.route('/add', methods=['POST'])
 def add_gray():
@@ -33,6 +34,41 @@ def today_gray():
 @app.route('/count')
 def count_gray():
     return str(gray_total)
+
+@app.route('/status')
+def status_gray():
+    return jsonify({"today": gray_today, "week_total": gray_total})
+
+@app.route('/reset_today', methods=['POST'])
+def reset_today_api():
+    global gray_today
+    gray_today = 0
+    return jsonify({"today": gray_today, "week_total": gray_total})
+
+@app.route('/reset_week', methods=['POST'])
+def reset_week_api():
+    global gray_today, gray_total
+    gray_today = 0
+    gray_total = 0
+    return jsonify({"today": gray_today, "week_total": gray_total})
+
+def auto_reset_gray():
+    global gray_today, gray_total, last_reset_date
+    while True:
+        now_ist = datetime.utcnow() + timedelta(hours=5, minutes=30)
+        today = now_ist.date()
+        if today != last_reset_date:
+            if today.weekday() == 6:
+                gray_today = 0
+                gray_total = 0
+                print(f"WEEKLY RESET - New week {today}, today=0, week_total=0")
+            else:
+                gray_today = 0
+                print(f"DAILY RESET - New day {today}, today=0, week_total={gray_total} safe")
+            last_reset_date = today
+        threading.Event().wait(60)
+
+threading.Thread(target=auto_reset_gray, daemon=True).start()
 
 def run_api():
     app.run(host='0.0.0.0', port=int(os.environ.get("PORT", 8080)))
@@ -98,7 +134,7 @@ def get_lang_instruction(prompt):
 
 def ask_ai(prompt, history):
     if not GEMINI_KEY:
-        return "ERROR: GEMINI_API_KEY Railway Variables me nahi hai."
+        return "ERROR: GEMINI_API_KEY is not set in Railway Variables."
     system_prompt = (
         "You are STARK, exactly like ChatGPT living inside Discord. "
         "You are helpful, intelligent, friendly, honest and a bit funny. "
@@ -113,8 +149,8 @@ def ask_ai(prompt, history):
         "Keep tone like a smart best friend, not like a robot."
     )
     contents = []
-    contents.append({"role": "user", "parts": [{"text": system_prompt + "\n\nAb se tu STARK hai."}]})
-    contents.append({"role": "model", "parts": [{"text": "Samajh gaya, main STARK hu, tere style me jawab dunga."}]})
+    contents.append({"role": "user", "parts": [{"text": system_prompt + "\n\nNow you are STARK."}]})
+    contents.append({"role": "model", "parts": [{"text": "Understood, I am STARK, I will reply in your style."}]})
     for h in history[-6:]:
         if h.startswith("User: "):
             contents.append({"role": "user", "parts": [{"text": h[6:][:500]}]})
@@ -190,16 +226,28 @@ async def ping(ctx):
 
 @bot.command()
 async def gray(ctx):
-    await ctx.send(f"Aaj ka Gray Count: {gray_today} | Total: {gray_total}")
+    await ctx.send(f"Today Gray: {gray_today} | This Week Total: {gray_total} (Resets Saturday Night)")
 
 @bot.command()
 async def graytoday(ctx):
-    await ctx.send(f"Aaj ka Gray Count: {gray_today}")
+    await ctx.send(f"Today Gray: {gray_today}")
+
+@bot.command()
+async def grayreset(ctx, mode: str = "today"):
+    global gray_today, gray_total
+    mode = mode.lower()
+    if mode == "week":
+        gray_today = 0
+        gray_total = 0
+        await ctx.send("Done. Today and This Week Total both reset to 0. New week started.")
+    else:
+        gray_today = 0
+        await ctx.send(f"Done. Today reset to 0. This Week Total is still {gray_total}.")
 
 @bot.command()
 async def online(ctx):
     online = sum(1 for m in ctx.guild.members if m.status != discord.Status.offline)
-    await ctx.send(f"Abhi Online: {online} / Total: {ctx.guild.member_count}")
+    await ctx.send(f"Online Now: {online} / Total: {ctx.guild.member_count}")
 
 # ========== PUNISHMENT - Owner Immunity ==========
 def is_immune(member):
@@ -213,23 +261,23 @@ def is_immune(member):
 @bot.command()
 async def warn(ctx, member: discord.Member, *, reason="No reason"):
     if is_immune(member):
-        await ctx.send("Is pe warn nahi chalega, ye owner level ka hai.")
+        await ctx.send("Warn will not work on this user, this is owner level.")
         return
     warns[member.id] = warns.get(member.id, 0) + 1
     count = warns[member.id]
-    await ctx.send(f"{member.mention} ko Warn {count}/3 - Reason: {reason}")
+    await ctx.send(f"{member.mention} Warn {count}/3 - Reason: {reason}")
     if count >= 3:
         try:
             await member.timeout(timedelta(minutes=30), reason="3 warns - Auto Mute")
-            await ctx.send(f"{member.mention} ko 3 warn ho gaye, 30 min ke liye auto mute kar diya.")
+            await ctx.send(f"{member.mention} got 3 warns, auto muted for 30 min.")
             warns[member.id] = 0
         except Exception as e:
-            await ctx.send(f"Mute nahi ho paya: {e}")
+            await ctx.send(f"Could not mute: {e}")
 
 @bot.command()
 async def kick(ctx, member: discord.Member, *, reason="No reason"):
     if is_immune(member):
-        await ctx.send("Is ko kick nahi kar sakte, owner level hai.")
+        await ctx.send("Cannot kick this user, owner level.")
         return
     await member.kick(reason=reason)
     await ctx.send(f"{member.mention} kicked - {reason}")
@@ -237,7 +285,7 @@ async def kick(ctx, member: discord.Member, *, reason="No reason"):
 @bot.command()
 async def ban(ctx, member: discord.Member, *, reason="No reason"):
     if is_immune(member):
-        await ctx.send("Is ko ban nahi kar sakte, owner level hai.")
+        await ctx.send("Cannot ban this user, owner level.")
         return
     await member.ban(reason=reason)
     await ctx.send(f"{member.mention} banned - {reason}")
@@ -245,11 +293,11 @@ async def ban(ctx, member: discord.Member, *, reason="No reason"):
 @bot.command()
 async def mute(ctx, member: discord.Member, duration: str = None, *, reason="No reason"):
     if is_immune(member):
-        await ctx.send("Is ko mute nahi kar sakte, owner level hai.")
+        await ctx.send("Cannot mute this user, owner level.")
         return
     if duration is None:
         await member.timeout(timedelta(days=28), reason=reason)
-        await ctx.send(f"{member.mention} ko unlimited mute kar diya - {reason}")
+        await ctx.send(f"{member.mention} muted unlimited - {reason}")
         return
     try:
         num = int(duration[:-1])
@@ -263,9 +311,9 @@ async def mute(ctx, member: discord.Member, duration: str = None, *, reason="No 
         else:
             delta = timedelta(minutes=num)
         await member.timeout(delta, reason=reason)
-        await ctx.send(f"{member.mention} ko {duration} ke liye mute - {reason}")
+        await ctx.send(f"{member.mention} muted for {duration} - {reason}")
     except:
-        await ctx.send("Time aise likh: !mute @user 10m reason / !mute @user 1h reason / !mute @user reason")
+        await ctx.send("Write time like this: !mute @user 10m reason / !mute @user 1h reason")
 
 @bot.command()
 async def unmute(ctx, member: discord.Member):
