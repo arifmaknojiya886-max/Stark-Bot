@@ -6,3 +6,4 @@ google-generativeai
 discord.py[voice]
 gTTS
 PyNaCl
+imageio-ffmpeg
