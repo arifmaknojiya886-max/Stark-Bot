@@ -397,91 +397,8 @@ async def leave(ctx):
         await ctx.send("I am not in any VC.")
 
 async def speak_in_vc(ctx, text):
-    if not ctx.voice_client:
-        await ctx.send("First use !join, I need to be in VC to speak.")
-        return
-    clean = text[:400].replace("*", "").replace("#", "").replace("_", "").strip()
-    if not clean:
-        clean = "Hello Sir"
-    def make_voice():
-        import asyncio
-        async def _make():
-            communicate = edge_tts.Communicate(clean, "en-US-GuyNeural")
-            await communicate.save("/tmp/stark.mp3")
-        asyncio.run(_make())
-    try:
-        await asyncio.to_thread(make_voice)
-        if ctx.voice_client.is_playing():
-            ctx.voice_client.stop()
-        source = discord.FFmpegOpusAudio("/tmp/stark.mp3", executable=FFMPEG_EXE)
-        ctx.voice_client.play(source)
-        await ctx.send(f"STARK: {text[:500]}")
-    except:
-        await ctx.send("STARK: Sorry Sir, voice issue, try again.")
-
-@bot.command()
-async def stark(ctx, *, question: str = None):
-    if question is None:
-        await ctx.send("Yes Sir? Ask me anything. Example: !stark aaj ka gray count kya hai?")
-        return
-    if "gray" in question.lower():
-        await speak_in_vc(ctx, f"Today Gray count is {gray_today}, and this week total is {gray_total}, Sir.")
-        return
-    hist = get_history(ctx.author.id)
-    reply = ask_ai(question, hist)
-    if reply.startswith("ERROR:") or "Sorry Sir, I am a bit busy" in reply:
-        await ctx.send(f"STARK: {reply[:400]}")
-        return
-    await speak_in_vc(ctx, reply)
-
-@bot.command()
-async def speak(ctx, *, text: str = None):
-    if text is None:
-        await ctx.send("Usage: !speak Hello Sir, how are you?")
-        return
-    await speak_in_vc(ctx, text)
-
-@bot.command()
-async def voicetest(ctx):
-    if not ctx.voice_client:
-        await ctx.send("First !join kar")
-        return
-    try:
-        import subprocess
-        subprocess.run([FFMPEG_EXE, "-y", "-f", "lavfi", "-i", "sine=frequency=1000:duration=3", "/tmp/test.mp3"], capture_output=True)
-        if ctx.voice_client.is_playing():
-            ctx.voice_client.stop()
-        source = discord.FFmpegOpusAudio("/tmp/test.mp3", executable=FFMPEG_EXE)
-        ctx.voice_client.play(source)
-        await ctx.send("Test beep baj raha hai, sunai diya?")
-    except Exception as e:
-        await ctx.send(f"Test fail: {e}")
-
-# ========== MUSIC - YOUTUBE ==========
-music_queue = []
-is_playing_music = False
-
-YTDL_OPTS = {
-    'format': 'bestaudio/best',
-    'restrictfilenames': True,
-    'noplaylist': True,
-    'nocheckcertificate': True,
-    'ignoreerrors': False,
-    'logtostderr': False,
-    'quiet': True,
-    'no_warnings': True,
-    'default_search': 'auto',
-    'source_address': '0.0.0.0',
-}
-
-FFMPEG_OPTS = {
-    'before_options': '-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5',
-    'options': '-vn',
-}
-
-ytdl = yt_dlp.YoutubeDL(YTDL_OPTS)
-
-async def play_next(ctx):
+    
+ async def play_next(ctx):
     global is_playing_music
     if len(music_queue) == 0:
         is_playing_music = False
@@ -489,18 +406,17 @@ async def play_next(ctx):
     is_playing_music = True
     url, title = music_queue.pop(0)
     try:
-        source = await discord.FFmpegOpusAudio.from_probe(url, executable=FFMPEG_EXE, **FFMPEG_OPTS)
+        # OpusAudio hata ke PCMAudio + Loud Volume laga diya
+        source = discord.FFmpegPCMAudio(url, executable=FFMPEG_EXE, before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5", options="-vn")
+        source = discord.PCMVolumeTransformer(source, volume=2.0)
         ctx.voice_client.play(source, after=lambda e: asyncio.run_coroutine_threadsafe(play_next(ctx), bot.loop))
-        await ctx.send(f"🎵 Now Playing: **{title}**")
+        await ctx.send(f"🎵 Ab baj raha hai: **{title}**")
     except Exception as e:
-        await ctx.send(f"Music error: {e}")
-        await play_next(ctx)
+        await ctx.send(f"Play error: {e}")
+        is_playing_music = False
 
 @bot.command()
-async def play(ctx, *, search: str = None):
-    if search is None:
-        await ctx.send("Usage: !play hanuman chalisa")
-        return
+async def play(ctx, *, search: str):
     if not ctx.author.voice:
         await ctx.send("Pehle VC me aa, fir !play kar.")
         return
@@ -558,7 +474,7 @@ async def stop(ctx):
 
 @bot.command()
 async def pause(ctx):
-    if ctx.voice_client and ctx.voice_client.is_playing():
+    if ctx.voice_client and ctx.voice_client.is_paused():
         ctx.voice_client.pause()
         await ctx.send("Paused.")
 
