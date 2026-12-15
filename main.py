@@ -8,7 +8,7 @@ import asyncio
 from flask import Flask, jsonify
 import threading
 from datetime import timedelta, datetime, date
-from gtts import gTTS
+import edge_tts
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 GEMINI_KEY = os.getenv("GEMINI_API_KEY")
@@ -362,7 +362,7 @@ async def nuke(ctx):
     await channel.delete()
     await new_channel.send("Channel nuked 💥, new channel created. All chat cleared.")
 
-# ========== VC STARK - VOICE ASSISTANT (FFMPEG FIX) ==========
+# ========== VC STARK - VOICE ASSISTANT ==========
 @bot.command()
 async def join(ctx):
     if not ctx.author.voice:
@@ -387,19 +387,29 @@ async def speak_in_vc(ctx, text):
     if not ctx.voice_client:
         await ctx.send("First use !join, I need to be in VC to speak.")
         return
-    clean = text[:400].replace("*", "").replace("#", "").replace("_", "")
+    clean = text[:400].replace("*", "").replace("#", "").replace("_", "").strip()
+    if not clean:
+        clean = "Hello Sir"
     try:
-        import imageio_ffmpeg
-        ffmpeg_path = imageio_ffmpeg.get_ffmpeg_exe()
-        tts = gTTS(text=clean, lang='en', slow=False)
-        tts.save("/tmp/stark.mp3")
+        communicate = edge_tts.Communicate(clean, "en-US-GuyNeural")
+        await communicate.save("/tmp/stark.mp3")
         if ctx.voice_client.is_playing():
             ctx.voice_client.stop()
-        source = discord.FFmpegPCMAudio("/tmp/stark.mp3", executable=ffmpeg_path)
+        source = discord.FFmpegPCMAudio("/tmp/stark.mp3", executable="ffmpeg")
         ctx.voice_client.play(source)
         await ctx.send(f"STARK: {text[:500]}")
-    except Exception as e:
-        await ctx.send(f"Voice Error: {e}")
+    except:
+        try:
+            from gtts import gTTS
+            tts = gTTS(text=clean, lang='en', slow=False)
+            tts.save("/tmp/stark.mp3")
+            if ctx.voice_client.is_playing():
+                ctx.voice_client.stop()
+            source = discord.FFmpegPCMAudio("/tmp/stark.mp3", executable="ffmpeg")
+            ctx.voice_client.play(source)
+            await ctx.send(f"STARK: {text[:500]}")
+        except:
+            await ctx.send("STARK: Sorry Sir, voice issue, try again.")
 
 @bot.command()
 async def stark(ctx, *, question: str = None):
