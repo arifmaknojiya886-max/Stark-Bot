@@ -540,7 +540,6 @@ async def skip(ctx):
 @bot.command()
 async def queue(ctx):
     if len(music_queue) == 0:
-            if len(music_queue) == 0:
         await ctx.send("Queue khali hai.")
         return
     msg = "Queue:\n"
