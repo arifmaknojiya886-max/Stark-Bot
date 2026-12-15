@@ -8,6 +8,7 @@ import asyncio
 from flask import Flask, jsonify
 import threading
 from datetime import timedelta, datetime, date
+from gtts import gTTS
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 GEMINI_KEY = os.getenv("GEMINI_API_KEY")
@@ -360,10 +361,8 @@ async def nuke(ctx):
     new_channel = await channel.clone(reason="Nuke by STARK")
     await channel.delete()
     await new_channel.send("Channel nuked 💥, new channel created. All chat cleared.")
-# ========== VC STARK - VOICE ASSISTANT ==========
-import os
-from gtts import gTTS
 
+# ========== VC STARK - VOICE ASSISTANT (FFMPEG FIX) ==========
 @bot.command()
 async def join(ctx):
     if not ctx.author.voice:
@@ -388,15 +387,15 @@ async def speak_in_vc(ctx, text):
     if not ctx.voice_client:
         await ctx.send("First use !join, I need to be in VC to speak.")
         return
-    # Text ko awaz me badalna
-    clean = text[:400].replace("*", "").replace("#", "")
+    clean = text[:400].replace("*", "").replace("#", "").replace("_", "")
     try:
+        import imageio_ffmpeg
+        ffmpeg_path = imageio_ffmpeg.get_ffmpeg_exe()
         tts = gTTS(text=clean, lang='en', slow=False)
         tts.save("/tmp/stark.mp3")
-        # Purana audio rok ke naya bajao
         if ctx.voice_client.is_playing():
             ctx.voice_client.stop()
-        source = discord.FFmpegPCMAudio("/tmp/stark.mp3")
+        source = discord.FFmpegPCMAudio("/tmp/stark.mp3", executable=ffmpeg_path)
         ctx.voice_client.play(source)
         await ctx.send(f"STARK: {text[:500]}")
     except Exception as e:
@@ -407,11 +406,9 @@ async def stark(ctx, *, question: str = None):
     if question is None:
         await ctx.send("Yes Sir? Ask me anything. Example: !stark aaj ka gray count kya hai?")
         return
-    # Gray count ke liye direct jawab
     if "gray" in question.lower():
         await speak_in_vc(ctx, f"Today Gray count is {gray_today}, and this week total is {gray_total}, Sir.")
         return
-    # Baaki sab Gemini se
     hist = get_history(ctx.author.id)
     reply = ask_ai(question, hist)
     await speak_in_vc(ctx, reply)
@@ -422,4 +419,5 @@ async def speak(ctx, *, text: str = None):
         await ctx.send("Usage: !speak Hello Sir, how are you?")
         return
     await speak_in_vc(ctx, text)
+
 bot.run(TOKEN)
