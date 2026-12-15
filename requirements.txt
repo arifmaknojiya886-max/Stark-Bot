@@ -7,3 +7,4 @@ discord.py[voice]
 gTTS
 PyNaCl
 imageio-ffmpeg
+edge-tts
