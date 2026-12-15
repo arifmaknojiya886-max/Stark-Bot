@@ -297,34 +297,49 @@ async def unmute(ctx, member: discord.Member):
 @bot.command()
 async def purge(ctx, amount: int = 10):
     if not ctx.author.guild_permissions.manage_messages:
-        await ctx.send("Tere paas permission nahi hai.")
+        await ctx.send("You don't have permission.")
         return
     await ctx.channel.purge(limit=amount+1)
-    await ctx.send(f"{amount} message delete ho gaye.", delete_after=3)
+    await ctx.send(f"{amount} messages deleted.", delete_after=3)
+
+@bot.command()
+async def clearall(ctx):
+    if not ctx.author.guild_permissions.manage_messages:
+        await ctx.send("You don't have permission.")
+        return
+    await ctx.send("Clearing all chat... Please wait.")
+    total = 0
+    while True:
+        deleted = await ctx.channel.purge(limit=100)
+        total += len(deleted)
+        if len(deleted) < 100:
+            break
+        await asyncio.sleep(1)
+    await ctx.send(f"Done. {total} messages deleted. Note: Messages older than 14 days cannot be deleted by Discord, use !nuke for those.")
 
 @bot.command()
 async def lock(ctx):
     if not ctx.author.guild_permissions.manage_channels:
-        await ctx.send("Tere paas permission nahi hai.")
+        await ctx.send("You don't have permission.")
         return
     await ctx.channel.set_permissions(ctx.guild.default_role, send_messages=False)
-    await ctx.send("Channel lock ho gaya 🔒")
+    await ctx.send("Channel locked 🔒")
 
 @bot.command()
 async def unlock(ctx):
     if not ctx.author.guild_permissions.manage_channels:
-        await ctx.send("Tere paas permission nahi hai.")
+        await ctx.send("You don't have permission.")
         return
     await ctx.channel.set_permissions(ctx.guild.default_role, send_messages=True)
-    await ctx.send("Channel unlock ho gaya 🔓")
+    await ctx.send("Channel unlocked 🔓")
 
 @bot.command()
 async def slowmode(ctx, seconds: int = 0):
     if not ctx.author.guild_permissions.manage_channels:
-        await ctx.send("Tere paas permission nahi hai.")
+        await ctx.send("You don't have permission.")
         return
     await ctx.channel.edit(slowmode_delay=seconds)
-    await ctx.send(f"Slowmode {seconds} sec set ho gaya.")
+    await ctx.send(f"Slowmode set to {seconds} seconds.")
 
 @bot.command()
 async def userinfo(ctx, member: discord.Member = None):
@@ -339,11 +354,11 @@ async def serverinfo(ctx):
 @bot.command()
 async def nuke(ctx):
     if not ctx.author.guild_permissions.manage_channels:
-        await ctx.send("Tere paas permission nahi hai.")
+        await ctx.send("You don't have permission.")
         return
     channel = ctx.channel
     new_channel = await channel.clone(reason="Nuke by STARK")
     await channel.delete()
-    await new_channel.send("Channel nuke ho gaya 💥, naya channel bana diya.")
+    await new_channel.send("Channel nuked 💥, new channel created. All chat cleared.")
 
 bot.run(TOKEN)
