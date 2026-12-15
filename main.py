@@ -1,8 +1,6 @@
 import os
 import discord
 from discord.ext import commands
-from PIL import Image
-import io
 import re
 import requests
 import urllib.parse
@@ -14,7 +12,6 @@ from datetime import timedelta, datetime, date
 TOKEN = os.getenv("DISCORD_TOKEN")
 GEMINI_KEY = os.getenv("GEMINI_API_KEY")
 
-# ========== GRAY COUNTER API ==========
 app = Flask(__name__)
 gray_today = 0
 gray_total = 0
@@ -61,10 +58,10 @@ def auto_reset_gray():
             if today.weekday() == 6:
                 gray_today = 0
                 gray_total = 0
-                print(f"WEEKLY RESET - New week {today}, today=0, week_total=0")
+                print(f"WEEKLY RESET - {today}")
             else:
                 gray_today = 0
-                print(f"DAILY RESET - New day {today}, today=0, week_total={gray_total} safe")
+                print(f"DAILY RESET - {today}, week_total={gray_total}")
             last_reset_date = today
         threading.Event().wait(60)
 
@@ -74,7 +71,6 @@ def run_api():
     app.run(host='0.0.0.0', port=int(os.environ.get("PORT", 8080)))
 
 threading.Thread(target=run_api, daemon=True).start()
-# ========== API END ==========
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -125,32 +121,18 @@ def get_lang_instruction(prompt):
     p = prompt.lower()
     hindi_words = ["tu", "tum", "kya", "kaise", "kab", "kahan", "kyu", "kyun", "mere", "mera", "tera", "uska", "bata", "batao", "kar", "sakta", "sakte", "hai", "hoga", "chahiye", "kaisa", "kitna", "kis", "liye", "aur", "bhi", "karo", "karke", "abe", "bhai", "yaar"]
     if any("\u0900" <= c <= "\u097F" for c in prompt):
-        return "CRITICAL: User wrote in Hindi (Devanagari). Reply ONLY in Hindi Devanagari. Do NOT use English."
+        return "CRITICAL: User wrote in Hindi (Devanagari). Reply ONLY in Hindi Devanagari."
     if any(w in p.split() for w in hindi_words):
-        return "CRITICAL: User wrote in Hinglish (Hindi in Roman script). Reply ONLY in Hinglish - Hindi words in Roman English letters like 'tu, kya, kar sakta hai'. Do NOT reply in pure English."
-    if any(w in p.split() for w in ["kay", "kasa", "kuthe", "kadi", "kahi"]):
-        return "CRITICAL: User wrote in Marathi. Reply ONLY in Marathi."
-    return "CRITICAL: Reply in the exact same language and script the user used. Do NOT switch to English."
+        return "CRITICAL: User wrote in Hinglish. Reply ONLY in Hinglish."
+    return "CRITICAL: Reply in the exact same language and script the user used."
 
 def ask_ai(prompt, history):
     if not GEMINI_KEY:
-        return "ERROR: GEMINI_API_KEY is not set in Railway Variables."
-    system_prompt = (
-        "You are STARK, exactly like ChatGPT living inside Discord. "
-        "You are helpful, intelligent, friendly, honest and a bit funny. "
-        "Answer every question correctly like ChatGPT does - coding, study, tech, life, jokes, motivation, English, movies, sports, news, anything. "
-        "Detect the language the user is speaking in - Hindi, Hinglish, English, Marathi, Gujarati, Bengali, Tamil, Telugu, Urdu, or any other language - and ALWAYS reply in that exact same language. Never switch to English if user asked in another language. "
-        "If user roasts you or teases you, do NOT say 'I can't help'. Roast back playfully in the same language, funny and savage but clean, like a best friend. Never be boring or formal. "
-        "Give clear, correct and complete answers in under 2000 words, not just 1 line. Use examples when needed. "
-        "NEVER GUESS: If you are not 100% sure about a date, news, score or recent event, clearly say 'I am not sure, my knowledge may be old, please check official source' - DO NOT invent a date or fact. "
-        "Be direct, no extra nonsense, no long error messages. "
-        "If user sends code, fix it and explain in simple words. "
-        "Remember previous chat and reply in context, so user can reply to your reply and continue talking like a real conversation. "
-        "Keep tone like a smart best friend, not like a robot."
-    )
+        return "ERROR: GEMINI_API_KEY is not set."
+    system_prompt = "You are STARK, exactly like ChatGPT living inside Discord. You are helpful, intelligent, friendly, honest and a bit funny. Detect the language the user is speaking in and ALWAYS reply in that exact same language. If user roasts you, roast back playfully in same language, clean. Give clear, correct answers. NEVER GUESS dates or facts, say you are not sure if unsure."
     contents = []
     contents.append({"role": "user", "parts": [{"text": system_prompt + "\n\nNow you are STARK."}]})
-    contents.append({"role": "model", "parts": [{"text": "Understood, I am STARK, I will reply in your style."}]})
+    contents.append({"role": "model", "parts": [{"text": "Understood, I am STARK."}]})
     for h in history[-6:]:
         if h.startswith("User: "):
             contents.append({"role": "user", "parts": [{"text": h[6:][:500]}]})
@@ -159,15 +141,9 @@ def ask_ai(prompt, history):
     contents.append({"role": "user", "parts": [{"text": prompt}]})
     try:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key={GEMINI_KEY}"
-        r = requests.post(
-            url,
-            headers={"Content-Type": "application/json"},
-            json={"contents": contents, "generationConfig": {"temperature": 0.8, "maxOutputTokens": 2000}},
-            timeout=40
-        )
+        r = requests.post(url, headers={"Content-Type": "application/json"}, json={"contents": contents, "generationConfig": {"temperature": 0.8, "maxOutputTokens": 2000}}, timeout=40)
         if r.status_code == 200:
-            data = r.json()
-            return data["candidates"][0]["content"]["parts"][0]["text"]
+            return r.json()["candidates"][0]["content"]["parts"][0]["text"]
         return f"ERROR:{r.status_code} {r.text[:300]}"
     except Exception as e:
         return str(e)
@@ -175,6 +151,7 @@ def ask_ai(prompt, history):
 @bot.event
 async def on_ready():
     print(f"STARK ONLINE - {bot.user} - GEMINI HYDROGEN")
+    print(f"LOADED COMMANDS: {[c.name for c in bot.commands]}")
     await bot.change_presence(activity=discord.Game(name="!ask | STARK AI"))
 
 @bot.event
@@ -192,19 +169,18 @@ async def on_message(message):
     if bot.user in message.mentions or is_reply_to_bot or message.content.startswith("!ask"):
         async with message.channel.typing():
             prompt = message.content.replace("!ask", "").strip()
-            prompt = re.sub(r"<@!?\d+>", "", prompt).strip().replace("@STARK", "").replace("@Stark", "").replace("@stark", "").strip()
+            prompt = re.sub(r"<@!?\d+>", "", prompt).strip()
             if not prompt and message.attachments:
                 prompt = "Tell me about this image"
             if not prompt:
                 prompt = "Hi"
             hist = get_history(message.author.id)
             hist.append(f"User: {prompt}")
-            live_keywords = ["release", "date", "news", "score", "price", "latest", "today", "tomorrow", "when", "doomsday", "avengers"]
             live_info = ""
-            if any(k in prompt.lower() for k in live_keywords):
+            if any(k in prompt.lower() for k in ["release", "date", "news", "score", "price", "latest", "today", "tomorrow", "when"]):
                 live_info = search_web(prompt)
             if live_info:
-                prompt = prompt + f"\n\nUse this LIVE INFO, do not guess: {live_info}"
+                prompt = prompt + f"\n\nUse this LIVE INFO: {live_info}"
             prompt = prompt + f"\n\n{get_lang_instruction(prompt)}"
             try:
                 reply = ask_ai(prompt, hist)
@@ -219,7 +195,6 @@ async def on_message(message):
             return
     await bot.process_commands(message)
 
-# ========== GRAY + UTILITY ==========
 @bot.command()
 async def ping(ctx):
     await ctx.send(f"Pong! {round(bot.latency*1000)}ms - STARK is ready.")
@@ -239,17 +214,16 @@ async def grayreset(ctx, mode: str = "today"):
     if mode == "week":
         gray_today = 0
         gray_total = 0
-        await ctx.send("Done. Today and This Week Total both reset to 0. New week started.")
+        await ctx.send("Done. Today and This Week Total both reset to 0.")
     else:
         gray_today = 0
         await ctx.send(f"Done. Today reset to 0. This Week Total is still {gray_total}.")
 
 @bot.command()
 async def online(ctx):
-    online = sum(1 for m in ctx.guild.members if m.status != discord.Status.offline)
-    await ctx.send(f"Online Now: {online} / Total: {ctx.guild.member_count}")
+    online_count = sum(1 for m in ctx.guild.members if m.status != discord.Status.offline)
+    await ctx.send(f"Online Now: {online_count} / Total: {ctx.guild.member_count}")
 
-# ========== PUNISHMENT - Owner Immunity ==========
 def is_immune(member):
     if member.id == member.guild.owner_id:
         return True
@@ -261,7 +235,7 @@ def is_immune(member):
 @bot.command()
 async def warn(ctx, member: discord.Member, *, reason="No reason"):
     if is_immune(member):
-        await ctx.send("Warn will not work on this user, this is owner level.")
+        await ctx.send("Warn will not work on this user, owner level.")
         return
     warns[member.id] = warns.get(member.id, 0) + 1
     count = warns[member.id]
@@ -313,13 +287,13 @@ async def mute(ctx, member: discord.Member, duration: str = None, *, reason="No 
         await member.timeout(delta, reason=reason)
         await ctx.send(f"{member.mention} muted for {duration} - {reason}")
     except:
-        await ctx.send("Write time like this: !mute @user 10m reason / !mute @user 1h reason")
+        await ctx.send("Write time like this: !mute @user 10m reason")
 
 @bot.command()
 async def unmute(ctx, member: discord.Member):
     await member.timeout(None)
     await ctx.send(f"{member.mention} unmuted.")
-# ========== SERVER MANAGEMENT ==========
+
 @bot.command()
 async def purge(ctx, amount: int = 10):
     if not ctx.author.guild_permissions.manage_messages:
@@ -371,4 +345,5 @@ async def nuke(ctx):
     new_channel = await channel.clone(reason="Nuke by STARK")
     await channel.delete()
     await new_channel.send("Channel nuke ho gaya 💥, naya channel bana diya.")
+
 bot.run(TOKEN)
