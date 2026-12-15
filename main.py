@@ -9,6 +9,11 @@ from flask import Flask, jsonify
 import threading
 from datetime import timedelta, datetime, date
 import edge_tts
+import imageio_ffmpeg
+import yt_dlp
+
+FFMPEG_EXE = imageio_ffmpeg.get_ffmpeg_exe()
+print(f"FFMPEG PATH: {FFMPEG_EXE}")
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 GEMINI_KEY = os.getenv("GEMINI_API_KEY")
@@ -377,7 +382,6 @@ async def join(ctx):
         await ctx.voice_client.move_to(channel)
     else:
         await channel.connect()
-    # Bot khud ko unmute / undeafen karo - nahi to awaz nahi ayegi
     try:
         await ctx.guild.me.edit(mute=False, deafen=False)
     except:
@@ -409,8 +413,7 @@ async def speak_in_vc(ctx, text):
         await asyncio.to_thread(make_voice)
         if ctx.voice_client.is_playing():
             ctx.voice_client.stop()
-        # FFmpegOpusAudio - PCM se zyada reliable hai Discord ke liye
-        source = discord.FFmpegOpusAudio("/tmp/stark.mp3", executable="ffmpeg")
+        source = discord.FFmpegOpusAudio("/tmp/stark.mp3", executable=FFMPEG_EXE)
         ctx.voice_client.play(source)
         await ctx.send(f"STARK: {text[:500]}")
     except:
@@ -445,13 +448,96 @@ async def voicetest(ctx):
         return
     try:
         import subprocess
-        subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=1000:duration=3", "/tmp/test.mp3"], capture_output=True)
+        subprocess.run([FFMPEG_EXE, "-y", "-f", "lavfi", "-i", "sine=frequency=1000:duration=3", "/tmp/test.mp3"], capture_output=True)
         if ctx.voice_client.is_playing():
             ctx.voice_client.stop()
-        source = discord.FFmpegOpusAudio("/tmp/test.mp3", executable="ffmpeg")
+        source = discord.FFmpegOpusAudio("/tmp/test.mp3", executable=FFMPEG_EXE)
         ctx.voice_client.play(source)
         await ctx.send("Test beep baj raha hai, sunai diya?")
     except Exception as e:
         await ctx.send(f"Test fail: {e}")
 
-bot.run(TOKEN)
+# ========== MUSIC - YOUTUBE ==========
+music_queue = []
+is_playing_music = False
+
+YTDL_OPTS = {
+    'format': 'bestaudio/best',
+    'restrictfilenames': True,
+    'noplaylist': True,
+    'nocheckcertificate': True,
+    'ignoreerrors': False,
+    'logtostderr': False,
+    'quiet': True,
+    'no_warnings': True,
+    'default_search': 'auto',
+    'source_address': '0.0.0.0',
+}
+
+FFMPEG_OPTS = {
+    'before_options': '-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5',
+    'options': '-vn',
+}
+
+ytdl = yt_dlp.YoutubeDL(YTDL_OPTS)
+
+async def play_next(ctx):
+    global is_playing_music
+    if len(music_queue) == 0:
+        is_playing_music = False
+        return
+    is_playing_music = True
+    url, title = music_queue.pop(0)
+    try:
+        source = await discord.FFmpegOpusAudio.from_probe(url, executable=FFMPEG_EXE, **FFMPEG_OPTS)
+        ctx.voice_client.play(source, after=lambda e: asyncio.run_coroutine_threadsafe(play_next(ctx), bot.loop))
+        await ctx.send(f"🎵 Now Playing: **{title}**")
+    except Exception as e:
+        await ctx.send(f"Music error: {e}")
+        await play_next(ctx)
+
+@bot.command()
+async def play(ctx, *, search: str = None):
+    if search is None:
+        await ctx.send("Usage: !play hanuman chalisa")
+        return
+    if not ctx.author.voice:
+        await ctx.send("Pehle VC me aa, fir !play kar.")
+        return
+    if not ctx.voice_client:
+        await ctx.author.voice.channel.connect()
+        try:
+            await ctx.guild.me.edit(mute=False, deafen=False)
+        except:
+            pass
+    await ctx.send(f"🔍 Searching: **{search}**...")
+    try:
+        if "youtube.com" in search or "youtu.be" in search:
+            query = search
+        else:
+            query = f"ytsearch1:{search}"
+        data = await asyncio.to_thread(lambda: ytdl.extract_info(query, download=False))
+        if 'entries' in data:
+            data = data['entries'][0]
+        url = data.get('url')
+        title = data.get('title', search)
+        music_queue.append((url, title))
+        if not ctx.voice_client.is_playing() and not is_playing_music:
+            await play_next(ctx)
+        else:
+            await ctx.send(f"➕ Added to Queue: **{title}** | Queue me: {len(music_queue)} gaane")
+    except Exception as e:
+        await ctx.send(f"Gaana nahi mila: {str(e)[:200]}")
+
+@bot.command()
+async def skip(ctx):
+    if ctx.voice_client and ctx.voice_client.is_playing():
+        ctx.voice_client.stop()
+        await ctx.send("⏭️ Skipped, agla gaana baj raha hai...")
+    else:
+        await ctx.send("Kuch baj hi nahi raha.")
+
+@bot.command()
+async def queue(ctx):
+    if len(music_queue) == 0:
+        await ctx.send("Queue khali hai."
