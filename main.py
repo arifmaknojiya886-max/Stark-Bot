@@ -360,5 +360,66 @@ async def nuke(ctx):
     new_channel = await channel.clone(reason="Nuke by STARK")
     await channel.delete()
     await new_channel.send("Channel nuked 💥, new channel created. All chat cleared.")
+# ========== VC STARK - VOICE ASSISTANT ==========
+import os
+from gtts import gTTS
 
+@bot.command()
+async def join(ctx):
+    if not ctx.author.voice:
+        await ctx.send("First join a Voice Channel, then call me.")
+        return
+    channel = ctx.author.voice.channel
+    if ctx.voice_client:
+        await ctx.voice_client.move_to(channel)
+    else:
+        await channel.connect()
+    await ctx.send(f"STARK joined {channel.name}. I am ready, Sir.")
+
+@bot.command()
+async def leave(ctx):
+    if ctx.voice_client:
+        await ctx.voice_client.disconnect()
+        await ctx.send("STARK left the VC. Bye Sir.")
+    else:
+        await ctx.send("I am not in any VC.")
+
+async def speak_in_vc(ctx, text):
+    if not ctx.voice_client:
+        await ctx.send("First use !join, I need to be in VC to speak.")
+        return
+    # Text ko awaz me badalna
+    clean = text[:400].replace("*", "").replace("#", "")
+    try:
+        tts = gTTS(text=clean, lang='en', slow=False)
+        tts.save("/tmp/stark.mp3")
+        # Purana audio rok ke naya bajao
+        if ctx.voice_client.is_playing():
+            ctx.voice_client.stop()
+        source = discord.FFmpegPCMAudio("/tmp/stark.mp3")
+        ctx.voice_client.play(source)
+        await ctx.send(f"STARK: {text[:500]}")
+    except Exception as e:
+        await ctx.send(f"Voice Error: {e}")
+
+@bot.command()
+async def stark(ctx, *, question: str = None):
+    if question is None:
+        await ctx.send("Yes Sir? Ask me anything. Example: !stark aaj ka gray count kya hai?")
+        return
+    # Gray count ke liye direct jawab
+    if "gray" in question.lower():
+        await speak_in_vc(ctx, f"Today Gray count is {gray_today}, and this week total is {gray_total}, Sir.")
+        return
+    # Baaki sab Gemini se
+    hist = get_history(ctx.author.id)
+    reply = ask_ai(question, hist)
+    await speak_in_vc(ctx, reply)
+
+@bot.command()
+async def speak(ctx, *, text: str = None):
+    if text is None:
+        await ctx.send("Usage: !speak Hello Sir, how are you?")
+        return
+    await speak_in_vc(ctx, text)
 bot.run(TOKEN)
