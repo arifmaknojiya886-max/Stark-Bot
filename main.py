@@ -319,5 +319,56 @@ async def mute(ctx, member: discord.Member, duration: str = None, *, reason="No 
 async def unmute(ctx, member: discord.Member):
     await member.timeout(None)
     await ctx.send(f"{member.mention} unmuted.")
+# ========== SERVER MANAGEMENT ==========
+@bot.command()
+async def purge(ctx, amount: int = 10):
+    if not ctx.author.guild_permissions.manage_messages:
+        await ctx.send("Tere paas permission nahi hai.")
+        return
+    await ctx.channel.purge(limit=amount+1)
+    await ctx.send(f"{amount} message delete ho gaye.", delete_after=3)
 
+@bot.command()
+async def lock(ctx):
+    if not ctx.author.guild_permissions.manage_channels:
+        await ctx.send("Tere paas permission nahi hai.")
+        return
+    await ctx.channel.set_permissions(ctx.guild.default_role, send_messages=False)
+    await ctx.send("Channel lock ho gaya 🔒")
+
+@bot.command()
+async def unlock(ctx):
+    if not ctx.author.guild_permissions.manage_channels:
+        await ctx.send("Tere paas permission nahi hai.")
+        return
+    await ctx.channel.set_permissions(ctx.guild.default_role, send_messages=True)
+    await ctx.send("Channel unlock ho gaya 🔓")
+
+@bot.command()
+async def slowmode(ctx, seconds: int = 0):
+    if not ctx.author.guild_permissions.manage_channels:
+        await ctx.send("Tere paas permission nahi hai.")
+        return
+    await ctx.channel.edit(slowmode_delay=seconds)
+    await ctx.send(f"Slowmode {seconds} sec set ho gaya.")
+
+@bot.command()
+async def userinfo(ctx, member: discord.Member = None):
+    member = member or ctx.author
+    await ctx.send(f"**{member.name}** | Joined: {member.joined_at.date()} | Roles: {len(member.roles)-1} | Top Role: {member.top_role} | ID: {member.id}")
+
+@bot.command()
+async def serverinfo(ctx):
+    g = ctx.guild
+    await ctx.send(f"**{g.name}** | Members: {g.member_count} | Channels: {len(g.channels)} | Owner: {g.owner} | Created: {g.created_at.date()}")
+
+@bot.command()
+async def nuke(ctx):
+    if not ctx.author.guild_permissions.manage_channels:
+        await ctx.send("Tere paas permission nahi hai.")
+        return
+    channel = ctx.channel
+    new_channel = await channel.clone(reason="Nuke by STARK")
+    await channel.delete()
+    await new_channel.send("Channel nuke ho gaya 💥, naya channel bana diya.")
 bot.run(TOKEN)
