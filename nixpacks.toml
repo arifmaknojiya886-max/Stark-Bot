@@ -1,5 +1,5 @@
 [phases.setup]
-aptPkgs = ["ffmpeg", "libopus0", "opus-tools"]
+nixPkgs = ["ffmpeg", "python311"]
 
 [phases.install]
 cmds = ["pip install -r requirements.txt"]
