@@ -8,3 +8,4 @@ gTTS
 PyNaCl
 imageio-ffmpeg
 edge-tts
+yt-dlp
