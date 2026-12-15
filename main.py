@@ -541,3 +541,31 @@ async def skip(ctx):
 async def queue(ctx):
     if len(music_queue) == 0:
         await ctx.send("Queue khali hai."
+        return
+    msg = "**Queue:**\n"
+    for i, (url, title) in enumerate(music_queue[:10], 1):
+        msg += f"{i}. {title}\n"
+    await ctx.send(msg)
+
+@bot.command()
+async def stop(ctx):
+    global music_queue, is_playing_music
+    music_queue = []
+    is_playing_music = False
+    if ctx.voice_client and ctx.voice_client.is_playing():
+        ctx.voice_client.stop()
+    await ctx.send("⏹️ Music stopped, queue clear.")
+
+@bot.command()
+async def pause(ctx):
+    if ctx.voice_client and ctx.voice_client.is_playing():
+        ctx.voice_client.pause()
+        await ctx.send("⏸️ Paused.")
+
+@bot.command()
+async def resume(ctx):
+    if ctx.voice_client and ctx.voice_client.is_paused():
+        ctx.voice_client.resume()
+        await ctx.send("▶️ Resumed.")
+
+bot.run(TOKEN)
