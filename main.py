@@ -390,26 +390,21 @@ async def speak_in_vc(ctx, text):
     clean = text[:400].replace("*", "").replace("#", "").replace("_", "").strip()
     if not clean:
         clean = "Hello Sir"
+    def make_voice():
+        import asyncio
+        async def _make():
+            communicate = edge_tts.Communicate(clean, "en-US-GuyNeural")
+            await communicate.save("/tmp/stark.mp3")
+        asyncio.run(_make())
     try:
-        communicate = edge_tts.Communicate(clean, "en-US-GuyNeural")
-        await communicate.save("/tmp/stark.mp3")
+        await asyncio.to_thread(make_voice)
         if ctx.voice_client.is_playing():
             ctx.voice_client.stop()
         source = discord.FFmpegPCMAudio("/tmp/stark.mp3", executable="ffmpeg")
         ctx.voice_client.play(source)
         await ctx.send(f"STARK: {text[:500]}")
     except:
-        try:
-            from gtts import gTTS
-            tts = gTTS(text=clean, lang='en', slow=False)
-            tts.save("/tmp/stark.mp3")
-            if ctx.voice_client.is_playing():
-                ctx.voice_client.stop()
-            source = discord.FFmpegPCMAudio("/tmp/stark.mp3", executable="ffmpeg")
-            ctx.voice_client.play(source)
-            await ctx.send(f"STARK: {text[:500]}")
-        except:
-            await ctx.send("STARK: Sorry Sir, voice issue, try again.")
+        await ctx.send("STARK: Sorry Sir, voice issue, try again.")
 
 @bot.command()
 async def stark(ctx, *, question: str = None):
