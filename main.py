@@ -140,14 +140,18 @@ def ask_ai(prompt, history):
         elif h.startswith("STARK: "):
             contents.append({"role": "model", "parts": [{"text": h[7:][:500]}]})
     contents.append({"role": "user", "parts": [{"text": prompt}]})
-    try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key={GEMINI_KEY}"
-        r = requests.post(url, headers={"Content-Type": "application/json"}, json={"contents": contents, "generationConfig": {"temperature": 0.8, "maxOutputTokens": 2000}}, timeout=40)
-        if r.status_code == 200:
-            return r.json()["candidates"][0]["content"]["parts"][0]["text"]
-        return f"ERROR:{r.status_code} {r.text[:300]}"
-    except Exception as e:
-        return str(e)
+    for model in ["gemini-4-hydrogen", "gemini-2.0-flash", "gemini-1.5-flash"]:
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_KEY}"
+            r = requests.post(url, headers={"Content-Type": "application/json"}, json={"contents": contents, "generationConfig": {"temperature": 0.8, "maxOutputTokens": 2000}}, timeout=40)
+            if r.status_code == 200:
+                return r.json()["candidates"][0]["content"]["parts"][0]["text"]
+            if r.status_code == 503:
+                continue
+            return f"ERROR:{r.status_code} {r.text[:300]}"
+        except:
+            continue
+    return "Sorry Sir, I am a bit busy right now, try again in a minute."
 
 @bot.event
 async def on_ready():
@@ -373,6 +377,11 @@ async def join(ctx):
         await ctx.voice_client.move_to(channel)
     else:
         await channel.connect()
+    # Bot khud ko unmute / undeafen karo - nahi to awaz nahi ayegi
+    try:
+        await ctx.guild.me.edit(mute=False, deafen=False)
+    except:
+        pass
     await ctx.send(f"STARK joined {channel.name}. I am ready, Sir.")
 
 @bot.command()
@@ -400,7 +409,8 @@ async def speak_in_vc(ctx, text):
         await asyncio.to_thread(make_voice)
         if ctx.voice_client.is_playing():
             ctx.voice_client.stop()
-        source = discord.FFmpegPCMAudio("/tmp/stark.mp3", executable="ffmpeg")
+        # FFmpegOpusAudio - PCM se zyada reliable hai Discord ke liye
+        source = discord.FFmpegOpusAudio("/tmp/stark.mp3", executable="ffmpeg")
         ctx.voice_client.play(source)
         await ctx.send(f"STARK: {text[:500]}")
     except:
@@ -416,6 +426,9 @@ async def stark(ctx, *, question: str = None):
         return
     hist = get_history(ctx.author.id)
     reply = ask_ai(question, hist)
+    if reply.startswith("ERROR:") or "Sorry Sir, I am a bit busy" in reply:
+        await ctx.send(f"STARK: {reply[:400]}")
+        return
     await speak_in_vc(ctx, reply)
 
 @bot.command()
@@ -424,5 +437,21 @@ async def speak(ctx, *, text: str = None):
         await ctx.send("Usage: !speak Hello Sir, how are you?")
         return
     await speak_in_vc(ctx, text)
+
+@bot.command()
+async def voicetest(ctx):
+    if not ctx.voice_client:
+        await ctx.send("First !join kar")
+        return
+    try:
+        import subprocess
+        subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=1000:duration=3", "/tmp/test.mp3"], capture_output=True)
+        if ctx.voice_client.is_playing():
+            ctx.voice_client.stop()
+        source = discord.FFmpegOpusAudio("/tmp/test.mp3", executable="ffmpeg")
+        ctx.voice_client.play(source)
+        await ctx.send("Test beep baj raha hai, sunai diya?")
+    except Exception as e:
+        await ctx.send(f"Test fail: {e}")
 
 bot.run(TOKEN)
