@@ -3,3 +3,6 @@ Pillow
 requests
 flask
 google-generativeai
+discord.py[voice]
+gTTS
+PyNaCl
